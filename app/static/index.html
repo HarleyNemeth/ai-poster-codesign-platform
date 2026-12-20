@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>AI Poster Co-Designer: accessible event posters</title>
+  <meta name="description" content="Describe your event in plain English and get an accessible (WCAG 2.2 AA) poster designed with AI."/>
+  <link rel="stylesheet" href="/static/chat.css"/>
+  <script src="/static/chat.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#msgInput">Skip to chat input</a>
+
+  <header class="site-header">
+    <h1>AI Poster Co-Designer</h1>
+    <p>Describe your event in plain English. I'll pick an accessible design, collect the details and build your poster.</p>
+  </header>
+
+  <main class="layout">
+    <section class="chat" aria-labelledby="chatHeading">
+      <h2 id="chatHeading" class="visually-hidden">Chat</h2>
+      <ol id="chatLog" class="chat-log" aria-live="polite" aria-relevant="additions"></ol>
+
+      <p id="statusText" class="status" role="status" aria-live="polite"></p>
+
+      <form id="chatForm" class="chat-form" autocomplete="off">
+        <label for="msgInput" class="visually-hidden">Message</label>
+        <textarea id="msgInput" rows="2" placeholder="e.g. A charity bake sale at the community centre…" required></textarea>
+        <button id="btnSend" type="submit">Send</button>
+      </form>
+    </section>
+
+    <section class="preview" aria-labelledby="previewHeading">
+      <div class="preview-head">
+        <h2 id="previewHeading">Poster preview</h2>
+        <button id="btnDownload" type="button">Download PNG</button>
+      </div>
+      <iframe id="posterFrame" src="/poster.html" title="Poster preview"></iframe>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>Prototype from a BSc Computer Science final-year project. Conversations are not stored; refreshing the page starts over.</p>
+  </footer>
+</body>
+</html>

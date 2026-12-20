@@ -1,0 +1,18 @@
+# Render Blueprint: free web service, redeployed automatically after CI passes on main.
+services:
+  - type: web
+    name: ai-poster-codesign
+    runtime: python
+    plan: free
+    rootDir: app
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: GITHUB_TOKEN        # fine-grained PAT with Models: read-only (entered in Render, never committed)
+        sync: false
+      - key: MODEL_NAME
+        value: openai/gpt-4o-mini
+      - key: LLM_ENDPOINT
+        value: https://models.github.ai/inference
