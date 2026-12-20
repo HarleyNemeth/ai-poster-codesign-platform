@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <title>Poster Renderer</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+
+  <style>
+  :root {
+    --bg: #ffffff;
+    --fg: #111111;
+    --accent: #005ea5;
+    --warn: #d4351c;
+    --muted: #6f777b;
+    --padding: 24px;
+    --radius: 12px;
+    --maxw: 1200px;
+  }
+  html, body {
+    margin: 0; padding: 0;
+    background: #f8f8f8; color: var(--fg);
+    font-family: system-ui, -apple-system, Segoe UI, Inter, Roboto, Helvetica, Arial, sans-serif;
+  }
+  .wrap { max-width: var(--maxw); margin: 0 auto; padding: var(--padding); }
+
+  /* Base poster grid — overridden per template */
+  .poster {
+    background: var(--bg);
+    color: var(--fg);
+    border-radius: var(--radius);
+    box-shadow: 0 10px 30px rgba(0,0,0,0.12);
+    padding: 24px;
+    min-height: 820px;
+    position: relative;
+    overflow: hidden;
+    transition: background-color .15s ease, color .15s ease, border-color .15s ease;
+    display: grid;
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      "brand"
+      "alert"
+      "hero"
+      "head"
+      "meta"
+      "desc"
+      "cta"
+      "warn";
+    gap: 16px;
+    border-top: 0 solid var(--accent);
+  }
+
+  .brand-bar { grid-area: brand; display: flex; align-items: center; gap: 12px;
+    border-bottom: 4px solid var(--accent); padding-bottom: 10px; margin-bottom: 6px; }
+  .brand-bar img.logo { height: 40px; width: auto; object-fit: contain; }
+  .org-name { font-weight: 700; }
+
+  .alert-banner { grid-area: alert; display:none; background: #d4351c; color:#fff;
+    padding: 12px 16px; border-radius: 8px; font-weight: 700; letter-spacing: .3px; }
+  .hero { grid-area: hero; width:100%; height: 260px; border-radius: 10px; object-fit: cover; display:none; }
+  .header { grid-area: head; }
+  .title { font-size: 48px; line-height: 1.1; margin: 0 0 8px 0; font-weight: 800; letter-spacing: -0.4px; }
+  .subtitle { font-size: 18px; color: var(--muted); margin: 0 0 6px 0; }
+  .meta-grid { grid-area: meta; display:grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .meta-item { background: #f1f4f8; padding: 12px; border-radius: 10px; font-size: 15px; }
+  .meta-item strong { display:block; font-size: 12px; color:#333; margin-bottom:4px; letter-spacing:.4px; }
+  .desc { grid-area: desc; font-size: 18px; line-height: 1.5; margin: 0; }
+  .cta { grid-area: cta; display: none; align-items:center; gap:10px; background: var(--accent); color:#fff;
+    padding: 12px 16px; border-radius: 10px; font-weight: 700; text-decoration: none; border: 2px solid var(--accent); width: max-content; }
+  .cta:hover { opacity:.95; }
+  .contrast-warning { grid-area: warn; color: var(--warn); font-size: 14px; display:none; }
+
+  /* ===== Template: event (default/minimal) ===== */
+  .template--event .poster {
+    grid-template-areas:
+      "brand"
+      "hero"
+      "head"
+      "meta"
+      "desc"
+      "cta"
+      "warn";
+  }
+  .template--event .title { font-size: 52px; }
+
+  /* ===== Template: workshop (modern) ===== */
+  .template--workshop .poster {
+    grid-template-areas:
+      "brand"
+      "hero"
+      "head"
+      "desc"
+      "meta"
+      "cta"
+      "warn";
+  }
+  .template--workshop .hero { height: 320px; }
+  .template--workshop .desc { font-size: 19px; }
+
+  /* ===== Template: recruitment (corporate) ===== */
+  .template--recruitment .poster {
+    grid-template-columns: 2fr 1fr;
+    grid-template-areas:
+      "brand brand"
+      "head  meta"
+      "hero  meta"
+      "desc  meta"
+      "cta   meta"
+      "warn  meta";
+    align-items: start;
+  }
+  .template--recruitment .meta-grid { display: grid; grid-auto-rows: min-content; gap: 8px; }
+  .template--recruitment .cta { width: 100%; justify-content: center; }
+
+  /* ===== Template: alert (vibrant) ===== */
+  .template--alert .poster {
+    grid-template-areas:
+      "brand"
+      "alert"
+      "head"
+      "meta"
+      "desc"
+      "cta"
+      "warn";
+  }
+  .template--alert .brand-bar { border-bottom-color: #d4351c; }
+  .template--alert .title { background:#d4351c; color:#fff; display:inline-block; padding:4px 10px; border-radius:6px; }
+  .template--alert .alert-banner { display:block; }
+
+  /* ===== Template: government ===== */
+  .template--government .poster {
+    border-top-width: 12px;
+    grid-template-columns: 240px 1fr;
+    grid-template-areas:
+      "brand head"
+      "brand hero"
+      "brand meta"
+      "brand desc"
+      "brand cta"
+      "brand warn";
+    column-gap: 20px;
+  }
+  .template--government .brand-bar {
+    flex-direction: column; align-items: flex-start; gap: 16px;
+    border-bottom-width: 0; border-right: 6px solid var(--accent); padding-right: 16px;
+  }
+  .template--government .meta-item strong { text-transform: uppercase; letter-spacing: .7px; font-weight: 800; }
+  .template--government .cta { border-width: 3px; }
+
+  /* =====TEMPLATE: dark_mode ===== */
+  .template--dark .poster {
+    background: #000000;
+    color: #ffffff;
+    border-top-width: 6px;
+    border-top-color: #444;
+  }
+  .template--dark .brand-bar { border-bottom-color: #444; }
+  .template--dark .meta-item { background: #222; color: #ddd; }
+  .template--dark .subtitle { color: #aaa; }
+  .template--dark .cta {
+    background: #ffffff;
+    color: #000000;
+    border-color: #ffffff;
+  }
+
+  /* Responsive */
+  @media (max-width: 840px) {
+    .template--recruitment .poster,
+    .template--government .poster {
+      grid-template-columns: 1fr;
+      grid-template-areas:
+        "brand"
+        "head"
+        "hero"
+        "meta"
+        "desc"
+        "cta"
+        "warn";
+    }
+    .template--government .brand-bar {
+      border-right: 0;
+      border-bottom: 6px solid var(--accent);
+      padding-bottom: 12px;
+    }
+  }
+  </style>
+
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+  <script src="/static/poster.js" defer></script>
+</head>
+
+<body>
+  <div class="wrap">
+    <div id="poster" class="poster template--event" role="document" aria-label="Generated poster">
+
+      <div class="brand-bar">
+        <img id="logo" class="logo" alt="Organisation logo" src="" style="display:none"/>
+        <div id="orgName" class="org-name" aria-label="Organisation name"></div>
+      </div>
+
+      <div class="alert-banner" id="alertBanner">Important information</div>
+
+      <img id="hero" class="hero" alt="" src="" style="display:none"/>
+
+      <header class="header">
+        <h1 id="title" class="title">Event Title</h1>
+        <p id="subtitle" class="subtitle">Organisation / Call to action</p>
+      </header>
+
+      <section class="meta-grid" aria-label="Event details">
+        <div class="meta-item"><strong>Date</strong><span id="metaDate">—</span></div>
+        <div class="meta-item"><strong>Time</strong><span id="metaTime">—</span></div>
+        <div class="meta-item"><strong>Location</strong><span id="metaLocation">—</span></div>
+      </section>
+
+      <section class="desc" id="desc">Event description goes here.</section>
+
+      <a id="cta" class="cta" href="#" role="button" aria-label="Call to action" style="display:none">
+        <span id="ctaText">Register</span>
+      </a>
+
+      <div id="contrastMsg" class="contrast-warning" role="alert" aria-live="polite">
+        Low contrast detected. Adjusted text color for accessibility (WCAG AA).
+      </div>
+
+    </div>
+  </div>
+</body>
+</html>

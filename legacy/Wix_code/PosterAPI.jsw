@@ -1,0 +1,176 @@
+// backend/PosterAPI.jsw
+// PLAN, GOV, COLLECT, REFINE
+
+
+import { fetch } from 'wix-fetch';
+
+const BASE_URL = "https://fypapi-hqc4excseffffbez.germanywestcentral-01.azurewebsites.net";
+
+
+function normalizeConversation(originalConv = [], latestUserText = "") {
+  const conv = Array.isArray(originalConv) ? [...originalConv] : [];
+  const u = (latestUserText || "").toLowerCase();
+  const injected = [];
+
+  /* 
+     Template extraction
+  */
+  const templateRegex =
+    /\b(?:template|change\s+template\s+(?:to|into)|use)\s*(?:[:=])?\s*(government|modern|minimal|vibrant|corporate)\b/i;
+  const tMatch = u.match(templateRegex);
+  if (tMatch && tMatch[1]) {
+    const t = tMatch[1].trim().toLowerCase();
+    injected.push({ role: "user", content: `template=${t}` });
+  }
+
+  /* 
+     Colour palette
+  */
+  const colorMatch =
+    u.match(/\bcolou?r(?:_scheme)?(?:\s*[:=])?\s*([#a-z0-9_\-]+)\b/i) ||
+    u.match(/\bpalette(?:\s*[:=])?\s*([#a-z0-9_\-]+)\b/i);
+
+  if (colorMatch && colorMatch[1]) {
+    injected.push({
+      role: "user",
+      content: `colour_scheme=${colorMatch[1].trim()}`
+    });
+  }
+
+  /* 
+     Call to action
+ */
+  const ctaMatch = u.match(/\b(call to action|cta)\s*[:=]\s*([^,]+)$/i);
+  if (ctaMatch && ctaMatch[2]) {
+    injected.push({
+      role: "user",
+      content: `call_to_action=${ctaMatch[2].trim()}`
+    });
+  }
+
+  /* 
+     URL extraction
+  */
+  const urlMatch = u.match(/\b(https?:\/\/[^\s]+)/i);
+  if (urlMatch && urlMatch[1]) {
+    injected.push({
+      role: "user",
+      content: `cta_url=${urlMatch[1].trim()}`
+    });
+  }
+
+  /* 
+     Phone extraction
+ */
+  const telMatch = u.match(/\b(\+?\d[\d\s\-]{6,})\b/);
+  if (telMatch && telMatch[1]) {
+    injected.push({
+      role: "user",
+      content: `cta_phone=${telMatch[1].replace(/\s+/g, '')}`
+    });
+  }
+
+  if (injected.length) conv.push(...injected);
+  return conv;
+}
+
+/*
+ Ensures follow_up only includes required fields.
+*/
+function keepOnlyRequiredFollowUp(data) {
+  if (!data || !Array.isArray(data.follow_up)) return data;
+  const REQUIRED = new Set([
+    "template",
+    "event_title",
+    "event_description",
+    "date",
+    "time",
+    "location"
+  ]);
+  const filtered = data.follow_up.filter(f => REQUIRED.has(f));
+  return { ...data, follow_up: filtered };
+}
+
+/*
+   API: generatePosterData
+*/
+export async function generatePosterData(conversation, prevData, mode = "plan") {
+
+  const url = `${BASE_URL}/generate`;
+  const testUrl = `${BASE_URL}/test`;
+
+  /* 
+     /test health check
+  */
+  try {
+    const testResp = await fetch(testUrl, { method:"get" });
+    console.log("PosterAPI /test status =", testResp.status);
+    console.log("PosterAPI /test body =", await testResp.text());
+  } catch (e) {
+    console.error("PosterAPI: /test unreachable:", String(e));
+  }
+
+  /*
+     Normalize conversation
+ */
+  const lastUserMsg = Array.isArray(conversation)
+    ? [...conversation].reverse().find(m => m && m.role === "user")
+    : null;
+
+  const normalizedConv = normalizeConversation(
+    conversation,
+    lastUserMsg?.content || ""
+  );
+
+  /* 
+     Prepare POST body
+   */
+  const body = JSON.stringify({
+    conversation: normalizedConv,
+    prev_data: prevData || null,
+    mode
+  });
+
+  console.log("PosterAPI: Posting to /generate");
+  console.log("PosterAPI: mode =", mode);
+  console.log("PosterAPI: body =", body);
+
+  /* 
+     Make API call
+   */
+  let res;
+  try {
+    res = await fetch(url, {
+      method:"post",
+      headers:{ "Content-Type": "application/json" },
+      body
+    });
+  } catch(err) {
+    console.error("PosterAPI: NETWORK ERROR:", err);
+    throw new Error(`Network error calling Azure API: ${String(err)}`);
+  }
+
+  const raw = await res.text();
+  console.log("PosterAPI: STATUS =", res.status);
+  console.log("PosterAPI: BODY =", raw);
+
+  /*
+     Error handling
+ */
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}: ${raw.slice(0,500)}`);
+  }
+
+  let data;
+  try {
+    data = JSON.parse(raw);
+  } catch(err) {
+    console.error("PosterAPI: NON-JSON from Azure:", raw);
+    throw new Error("Azure API returned non-JSON.");
+  }
+
+  /* 
+     Keep required follow_up only
+  */
+  return keepOnlyRequiredFollowUp(data);
+}
