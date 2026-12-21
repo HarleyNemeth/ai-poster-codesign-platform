@@ -428,3 +428,20 @@ def test_preflight_is_a_quick_intent_without_a_model_call():
     for msg in ("Is it ready to print?", "check it for print", "preflight", "can I print this now?", "is the menu ok to print"):
         r = A.run_turn(boom, msg, {"template": "minimal", "event_title": "X"})
         assert r["action"] == "preflight" and r["intent"] == "preflight", msg
+
+
+def test_selection_colour_is_applied_without_a_model_call():
+    import assistant as A
+
+    def boom(s, u):
+        raise AssertionError("no model call expected")
+    doc = {"template": "minimal", "event_title": "X", "location": "Digbeth Arts Hub"}
+    r = A.run_turn(boom, "make this red", doc, selected="venue")
+    assert r["poster"]["elements"]["venue"]["colour"] == "#c0392b" and "palette" not in r["poster"]
+    r = A.run_turn(boom, "Turn it to navy.", doc, selected="title")
+    assert r["poster"]["elements"]["title"]["colour"] == "#1b2a4a"
+    # no selection, or an unknown word: the model decides
+    called = []
+    A.run_turn(lambda s, u: called.append(1) or {"intent": "other"}, "make this red", doc)
+    A.run_turn(lambda s, u: called.append(1) or {"intent": "other"}, "make this vermilion-ish", doc, selected="venue")
+    assert len(called) == 2

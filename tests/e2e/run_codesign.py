@@ -96,7 +96,8 @@ with sync_playwright() as p:
     col = frame(page).evaluate("() => getComputedStyle(document.getElementById('metaLocation')).color")
     rgb = [int(v) for v in col[col.index("(") + 1:col.index(")")].split(",")[:3]]
     reddish = rgb[0] > 150 and rgb[1] < 120 and rgb[2] < 120      # any clear red: the live model picks its own shade
-    record("CD-02b", "Colour change on the selection (contrast still enforced)", reddish, col)
+    record("CD-02b", "Colour change on the selection (contrast still enforced)", reddish,
+           f"{col}; el={doc(page).get('elements', {}).get('venue')}; {r[:90]!r}")
 
     # ---------- drag to move + undo/redo ----------
     box = f.locator("#desc").bounding_box() or f.locator("#cta").bounding_box()

@@ -142,7 +142,8 @@ IMPORT: when PENDING UPLOAD is yes and the user says what to do with the picture
 Rules:
 - Include ONLY what the new message asks for. Never repeat values already on the design.
 - Corrections ("actually it's the 21st") replace the old value. Never invent facts, prices, links or phone numbers.
-- "this"/"it"/"that" with a SELECTED ELEMENT means that element.
+- "this"/"it"/"that" with a SELECTED ELEMENT means that element. A colour, size or font request about it changes ONLY that
+  element (an "elements" entry with target "selected"): never the palette, colour_scheme or template.
 - When the user gives the words of a "lettering-N" picture (e.g. "the script says Midnight Jazz, it's the title"): set that
   content field, give its element the lettering's x/y/w from the design, and remove "lettering-N".
 - A short reply like "yes" answers the assistant's previous message: act on that question.
@@ -466,6 +467,30 @@ _QUICK = [
 ]
 
 
+# Plain colour names for "make this red" on a selection (print-friendly shades, not the harsh CSS primaries)
+COLOUR_WORDS = {"red": "#c0392b", "dark red": "#8e1b1b", "orange": "#e67e22", "yellow": "#f1c40f", "gold": "#c9a227",
+                "green": "#2e7d32", "dark green": "#1b4d2e", "teal": "#00897b", "blue": "#1f5fbf", "navy": "#1b2a4a",
+                "light blue": "#5dade2", "purple": "#6a3d9a", "pink": "#d63384", "brown": "#6d4c41",
+                "black": "#111111", "white": "#ffffff", "grey": "#757575", "gray": "#757575", "cream": "#f3e9d2"}
+_SEL_COLOUR = re.compile(r"^(?:please\s+)?(?:make|turn|colou?r|change)\s+(?:this|it|that|the selection)(?:\s+text)?\s+"
+                         r"(?:to\s+|in\s+)?(dark red|dark green|light blue|[a-z]+|#[0-9a-f]{6})(?:\s+please)?[.!]*$", re.I)
+
+
+def _selection_colour(message: str, selected: Optional[str]) -> Optional[dict]:
+    """'make this red' with a selection is unambiguous: an element colour op, no model call (the model sometimes
+    recoloured the whole palette instead)."""
+    if not selected:
+        return None
+    m = _SEL_COLOUR.match(message.strip())
+    if not m:
+        return None
+    word = m.group(1).lower()
+    hexv = word if word.startswith("#") else COLOUR_WORDS.get(word)
+    if not hexv:
+        return None
+    return {"intent": "style", "elements": [{"target": "selected", "colour": hexv}]}
+
+
 def _quick_intent(message: str) -> Optional[str]:
     m = message.strip().lower()
     return next((intent for rx, intent in _QUICK if rx.match(m)), None)
@@ -502,7 +527,8 @@ def run_turn(call: Callable[[str, str], dict], message: str, poster: Optional[di
     message = (message or "").strip()[:2000]
     # Unambiguous commands are answered without a model call (saves the shared free quota and can't be misread)
     quick = _quick_intent(message)
-    result = {"intent": quick} if quick else call(
+    sel_colour = None if quick else _selection_colour(message, selected)
+    result = {"intent": quick} if quick else sel_colour or call(
         turn_prompt(), build_user_text(message, poster, last_assistant, today, selected, pending_import))
     intent = str(result.get("intent") or "other").lower()
     base = {"changed": [], "action": None, "intent": intent}

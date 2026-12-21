@@ -2,6 +2,19 @@
 
 Newest entries first. Each entry gives the date, the milestone, what changed and why, and the evidence (tests, screenshots, live checks).
 
+## 2026-12-21: Import v2 and the print pipeline verified live (6bb1915)
+- **Live results:**
+  - `check_print.py`: **11/11**. An A5 CMYK PDF/X-4 is built in 7.5 s on Render free (0.5 s locally). Fonts are fetched from Google Fonts and embedded, and every word can be extracted.
+  - `check_renderer.py` and `check_designs.py`: no failures.
+  - FYP browser E2E with the real model: **21/21**.
+  - Co-design suite with the real model: **19/20**. Import rebuild took 19.8 s, including the first model downloads, and every field and the plate/object were extracted.
+  - Conversation eval: **88/89**.
+- **Bug found and fixed:** "make this red" with the venue selected recoloured the venue only 1 time in 3 on the live model. The other two times it switched the whole palette (Terracotta).
+  - Colour requests on a selection ("make/turn this red", named colours or hex) are now applied in code as an element op, with no model call.
+  - The prompt now says such requests never change the palette.
+  - Covered by a unit test, and CD-02b now records the reply and the element.
+- **Eval check updated:** the one eval miss was the model choosing the new **Retro** preset for a jazz night. The check predated the catalogue and only allowed the four FYP templates, so it now accepts any suitable poster preset. The rerun passed 7/7.
+
 ## 2026-12-21: Import v2 and the print pipeline (M5/M3)
 - **Why:** testing with Gemini-made designs showed the rebuild missing display/script text and leaving blurred, ghosted backgrounds. Rebuilding imported designs is the feature the user values most. M3 (print-ready output) was next on the plan.
 - **Import v2** ([ADR-004 amendment](adr/004-reference-image-import.md)):
