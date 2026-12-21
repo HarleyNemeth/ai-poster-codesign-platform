@@ -96,6 +96,7 @@ _llm = None
 
 
 def get_llm():
+    """Client for the generic LLM_* provider (kept as the test seam)."""
     global _llm
     if _llm is None:
         key = llm_api_key()
@@ -103,6 +104,98 @@ def get_llm():
             return None
         _llm = OpenAICompatClient(ENDPOINT, key)
     return _llm
+
+
+# Provider router
+# Free tiers are volatile: GitHub Models was retired, and Gemini allows ~20 requests/day on some models.
+# So several OpenAI-compatible providers are chained, open-weight models first. A provider is used only
+# when its key is set. Models can be overridden per provider with <NAME>_MODELS.
+
+PROVIDER_PRESETS: Dict[str, dict] = {
+    # Open-weight models (Apache-2.0) on free hosted inference
+    "groq": {"endpoint": "https://api.groq.com/openai/v1",
+             "models": "openai/gpt-oss-20b,qwen/qwen3-32b,openai/gpt-oss-120b", "json_mode": True},
+    "cloudflare": {"endpoint": "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1",
+                   "models": "@cf/openai/gpt-oss-20b,@cf/qwen/qwen3-30b-a3b-fp8", "json_mode": False},
+    "openrouter": {"endpoint": "https://openrouter.ai/api/v1",
+                   "models": "openai/gpt-oss-20b:free,qwen/qwen3-coder:free", "json_mode": True},
+    # Self-hosted open weights (no key; enabled by OLLAMA_BASE_URL)
+    "ollama": {"endpoint": "", "models": "qwen3:8b", "json_mode": True, "keyless": True},
+    # Proprietary fallback
+    "gemini": {"endpoint": "https://generativelanguage.googleapis.com/v1beta/openai",
+               "models": "gemini-flash-lite-latest,gemini-flash-latest", "json_mode": True,
+               "reasoning_effort": "low"},
+}
+DEFAULT_PROVIDER_ORDER = "groq,cloudflare,openrouter,ollama,gemini,custom"
+COOLDOWN_SECONDS = float(os.getenv("LLM_COOLDOWN_SECONDS", "60"))
+
+
+class Provider(BaseModel):
+    model_config = {"arbitrary_types_allowed": True}
+    name: str
+    client: object
+    models: List[str]
+    json_mode: bool = True
+    reasoning_effort: str = ""
+
+
+_preset_clients: Dict[str, OpenAICompatClient] = {}
+_cooldown_until: Dict[tuple, float] = {}
+
+
+def reset_cooldowns():
+    _cooldown_until.clear()
+
+
+def _split(s: str) -> List[str]:
+    return [x.strip() for x in (s or "").split(",") if x.strip()]
+
+
+def _preset_provider(name: str) -> Optional[Provider]:
+    preset = PROVIDER_PRESETS[name]
+    env = name.upper()
+    key = os.getenv(f"{env}_API_KEY", "")
+    endpoint = preset["endpoint"]
+    if name == "ollama":
+        endpoint = os.getenv("OLLAMA_BASE_URL", "").rstrip("/")
+        if not endpoint:
+            return None
+        endpoint = endpoint if endpoint.endswith("/v1") else endpoint + "/v1"
+        key = key or "ollama"
+    elif name == "cloudflare":
+        account = os.getenv("CLOUDFLARE_ACCOUNT_ID", "")
+        if not account:
+            return None
+        endpoint = endpoint.format(account_id=account)
+    if not key:
+        return None
+    if name not in _preset_clients:
+        _preset_clients[name] = OpenAICompatClient(endpoint, key)
+    return Provider(
+        name=name,
+        client=_preset_clients[name],
+        models=_split(os.getenv(f"{env}_MODELS", "")) or _split(preset["models"]),
+        json_mode=preset.get("json_mode", True),
+        reasoning_effort=preset.get("reasoning_effort", ""),
+    )
+
+
+def get_providers() -> List[Provider]:
+    """Configured providers in priority order (LLM_PROVIDER_ORDER)."""
+    providers: List[Provider] = []
+    for name in _split(os.getenv("LLM_PROVIDER_ORDER", DEFAULT_PROVIDER_ORDER)):
+        if name == "custom":
+            if llm_api_key():
+                client = get_llm()
+                if client is not None:
+                    models = [MODEL_NAME] + [m for m in FALLBACK_MODELS if m != MODEL_NAME]
+                    providers.append(Provider(name="custom", client=client, models=models,
+                                              json_mode=USE_JSON_MODE, reasoning_effort=REASONING_EFFORT))
+        elif name in PROVIDER_PRESETS:
+            p = _preset_provider(name)
+            if p:
+                providers.append(p)
+    return providers
 
 
 # Constants
@@ -233,9 +326,10 @@ def normalize_text(s):
     return s.strip()
 
 
-def call_llm(client, system_prompt: str, user_text: str, max_tokens: int):
-    payload = {
-        "model": MODEL_NAME,
+def call_llm(providers: List[Provider], system_prompt: str, user_text: str, max_tokens: int):
+    """Try each provider/model in order. Falls through on quota (429), overload or timeout.
+    A model that returned 429 is skipped for COOLDOWN_SECONDS so later requests fail over fast."""
+    base = {
         "messages": [
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_text},
@@ -243,40 +337,100 @@ def call_llm(client, system_prompt: str, user_text: str, max_tokens: int):
         "temperature": 0,
         "max_tokens": max_tokens,
     }
-    if USE_JSON_MODE:
-        payload["response_format"] = {"type": "json_object"}
-    if REASONING_EFFORT:
-        payload["reasoning_effort"] = REASONING_EFFORT
-    models = [MODEL_NAME] + [m for m in FALLBACK_MODELS if m != MODEL_NAME]
     last_error = None
-    for model in models:
-        try:
-            return parse_json_strict(client.complete({**payload, "model": model}))
-        except LLMError as e:
-            if e.status_code not in RETRYABLE_STATUS:
-                raise
-            last_error = e
-            log.warning("Model %s failed (%s %s); trying next model", model, e.status_code, str(e)[:120])
-    raise last_error
+    now = time.time()
+    for p in providers:
+        payload = dict(base)
+        if p.json_mode:
+            payload["response_format"] = {"type": "json_object"}
+        if p.reasoning_effort:
+            payload["reasoning_effort"] = p.reasoning_effort
+        for model in p.models:
+            if _cooldown_until.get((p.name, model), 0) > now:
+                continue
+            try:
+                return parse_json_strict(p.client.complete({**payload, "model": model}))
+            except LLMError as e:
+                if e.status_code not in RETRYABLE_STATUS:
+                    raise
+                if e.status_code == 429:
+                    _cooldown_until[(p.name, model)] = time.time() + COOLDOWN_SECONDS
+                last_error = e
+                log.warning("%s/%s failed (%s %s); trying next", p.name, model, e.status_code, str(e)[:120])
+    raise last_error or LLMError(429, "All models are cooling down after hitting their quota")
+
+
+# Abuse protection: per-client and global request budgets for /generate (in memory, per instance).
+# The global daily cap protects the shared free AI quota even if per-client limits are evaded.
+
+RATE_PER_MINUTE = int(os.getenv("RATE_LIMIT_PER_MINUTE", "15"))
+RATE_PER_DAY = int(os.getenv("RATE_LIMIT_PER_DAY", "150"))
+GLOBAL_PER_DAY = int(os.getenv("GLOBAL_LIMIT_PER_DAY", "2000"))
+_hits: Dict[str, List[float]] = {}
+_global = {"day": "", "count": 0}
+
+
+def reset_rate_limits():
+    _hits.clear()
+    _global.update(day="", count=0)
+
+
+def client_id(request: Request) -> str:
+    fwd = request.headers.get("x-forwarded-for", "")
+    if fwd:
+        return fwd.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
+def check_rate_limit(request: Request) -> Optional[str]:
+    now = time.time()
+    today = time.strftime("%Y-%m-%d", time.gmtime(now))
+    if _global["day"] != today:
+        _global.update(day=today, count=0)
+    if _global["count"] >= GLOBAL_PER_DAY:
+        return "The service has reached today's free AI limit. Please try again tomorrow."
+    cid = client_id(request)
+    hits = [t for t in _hits.get(cid, []) if now - t < 86400]
+    if len(hits) >= RATE_PER_DAY:
+        _hits[cid] = hits
+        return "You've reached today's request limit. Please try again tomorrow."
+    if sum(1 for t in hits if now - t < 60) >= RATE_PER_MINUTE:
+        _hits[cid] = hits
+        return "Too many requests. Please wait a minute and try again."
+    hits.append(now)
+    _hits[cid] = hits
+    if len(_hits) > 10000:  # bound memory
+        for k in list(_hits)[:5000]:
+            _hits.pop(k, None)
+    _global["count"] += 1
+    return None
 
 
 # Health check (replaces the /test and /coach endpoints the Wix code called)
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "llm_configured": bool(llm_api_key()), "model": MODEL_NAME}
+    providers = get_providers()
+    return {
+        "status": "ok",
+        "llm_configured": bool(providers),
+        "model": providers[0].models[0] if providers else None,
+        "providers": [{"name": p.name, "models": p.models} for p in providers],
+    }
 
 
 # /generate — main endpoint
 
 @app.post("/generate")
-def generate(req: GenerateRequest):
-    if not llm_api_key():
+def generate(req: GenerateRequest, request: Request):
+    providers = get_providers()
+    if not providers:
         raise HTTPException(503, "LLM not configured")
 
-    client = get_llm()
-    if client is None:
-        raise HTTPException(503, "LLM unavailable")
+    limited = check_rate_limit(request)
+    if limited:
+        return JSONResponse(status_code=429, content={"error": "rate_limited", "detail": limited})
+
 
     mode = (req.mode or "plan").lower()
     # Keep the user's original casing for the LLM (titles, names, places).
@@ -300,7 +454,7 @@ def generate(req: GenerateRequest):
 
     try:
         if mode == "plan":
-            result = call_llm(client, PLAN_PROMPT, user_text or "event poster", 1500)
+            result = call_llm(providers, PLAN_PROMPT, user_text or "event poster", 1500)
             if result.get("template_suggestion") not in TEMPLATES:
                 result["template_suggestion"] = prev_template or DEFAULT_TEMPLATE
             if result["template_suggestion"] == "dark_mode":
@@ -311,7 +465,7 @@ def generate(req: GenerateRequest):
 
         # COLLECT / REFINE — persist template
         sys_prompt = COLLECT_PROMPT if mode == "collect" else REFINE_PROMPT
-        result = call_llm(client, sys_prompt, user_text, 1500)
+        result = call_llm(providers, sys_prompt, user_text, 1500)
     except LLMError as e:
         if e.status_code == 429:
             log.warning("LLM rate limited: %s", e)
@@ -407,6 +561,8 @@ async def img_proxy(url: str):
 
 PNG_STORE: Dict[str, Dict[str, object]] = {}
 PNG_TTL = 600
+MAX_PNG_BYTES = 8 * 1024 * 1024
+MAX_PNG_ENTRIES = 20  # bounds memory on the 512 MB free instance
 
 
 def cleanup_png():
@@ -427,6 +583,10 @@ async def store_png(payload: dict, request: Request):
         data = base64.b64decode(m.group(2), validate=True)
     except ValueError:
         raise HTTPException(400, "Invalid base64 data")
+    if len(data) > MAX_PNG_BYTES:
+        raise HTTPException(413, "Image too large")
+    while len(PNG_STORE) >= MAX_PNG_ENTRIES:  # evict oldest
+        PNG_STORE.pop(min(PNG_STORE, key=lambda k: PNG_STORE[k]["ts"]), None)
 
     fid = str(uuid.uuid4())
     PNG_STORE[fid] = {"bytes": data, "ts": time.time()}

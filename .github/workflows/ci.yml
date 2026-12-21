@@ -20,3 +20,31 @@ jobs:
         run: pip install -r app/requirements.txt -r app/requirements-dev.txt
       - name: Run tests
         run: pytest -q
+
+  renderer:
+    # Accessibility/layout gate: every template must pass WCAG AA contrast on all text pairs,
+    # fit without clipping on desktop and mobile, and export at full A4 print resolution.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+          cache: pip
+          cache-dependency-path: app/requirements*.txt
+      - name: Install dependencies
+        run: |
+          pip install -r app/requirements.txt playwright==1.66.1
+          python -m playwright install --with-deps chromium
+      - name: Start app
+        working-directory: app
+        run: |
+          nohup uvicorn main:app --port 8765 > ../uvicorn.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8765/health && break; sleep 1; done
+      - name: Check renderer
+        run: python tests/e2e/check_renderer.py http://127.0.0.1:8765 renderer-out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: renderer-screenshots
+          path: renderer-out/

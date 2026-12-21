@@ -179,7 +179,10 @@
     } else if (type === "updated") {
       setStatus("Poster updated.");
       setTimeout(() => setStatus(""), 800);
-      if (!tipShown && templateChosen && state === "collect") {
+      // Only prompt for details while none have been given yet (R8)
+      const hasDetails = currentPosterData && ["event_title", "event_description", "date", "time", "location"]
+        .some(k => currentPosterData[k]);
+      if (!tipShown && templateChosen && state === "collect" && !hasDetails) {
         tipShown = true;
         appendToChat("assistant", "Great! Now add the event details: title, description, date, time and location.");
       }

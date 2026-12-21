@@ -1,0 +1,34 @@
+# Changelog
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [SemVer](https://semver.org/).
+
+## [Unreleased]
+### Added
+- `docs/EVOLUTION_PLAN.md` (audit, research and plan), a milestone `docs/ROADMAP.md`, `docs/PROGRESS.md` and this changelog.
+- LLM provider router: Groq, Cloudflare Workers AI, OpenRouter and Ollama (open-weight, tried first), then Gemini, then a custom provider. Models are skipped for a cooldown after a 429 ([ADR-001](docs/adr/001-llm-provider-router.md)).
+- Per-client and global daily request budgets on `/generate`.
+- `/health` lists the provider chain.
+- `tests/e2e/check_renderer.py` and a CI `renderer` job (WCAG contrast on every text pair, no clipping, export size).
+### Changed
+- The poster is a fixed A4 page scaled to fit the preview. PNG export is 2382×3369 px (about 288 DPI).
+- Layout composition fills the page instead of stretching rows.
+### Fixed
+- R1: dark-mode meta labels were 1.26:1 contrast.
+- R2: the vibrant title was black on red.
+- R9: contrast is now enforced on every rendered text element.
+- R3: the government sidebar layout never appeared.
+- R4: the poster was clipped on mobile.
+- R5: rows were stretched.
+- R6: the empty brand bar and the placeholder alert banner are hidden.
+- R8: the "add details" tip appeared after details were added.
+- The in-memory PNG store is now capped (20 entries, 8 MB each).
+
+## [0.0.2]: 2026-12-20
+### Changed
+- LLM provider changed from GitHub Models (retired) to any OpenAI-compatible endpoint, with Gemini as the default and a model fallback chain.
+### Fixed
+- Plan-mode template validation, dark-mode palette, CTA rendering, case preservation and list-wrapped JSON replies.
+
+## [0.0.1]: 2026-12-20
+### Added
+- Deployable prototype: a standalone chat UI replacing Wix, FastAPI backend, SSRF-safe image proxy, pytest suite, CI and Render Blueprint.

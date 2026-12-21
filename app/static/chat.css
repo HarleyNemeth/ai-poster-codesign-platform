@@ -57,12 +57,13 @@ button:disabled { background: #b1b4b6; color: #0b0c0c; cursor: not-allowed; }
 .preview { padding: 16px; display: flex; flex-direction: column; }
 .preview-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 8px; }
 .preview-head h2 { margin: 0; font-size: 1.25rem; }
-#posterFrame { width: 100%; flex: 1; min-height: 900px; border: 0; border-radius: 8px; background: #f8f8f8; }
+/* The renderer scales a fixed A4 page to fit, so the frame just keeps an A4-ish aspect ratio. */
+#posterFrame { width: 100%; aspect-ratio: 210 / 297; height: auto; max-height: calc(100vh - 120px); min-height: 360px; border: 0; border-radius: 8px; background: #e9ebee; }
 
 .site-footer { max-width: 1400px; margin: 0 auto; padding: 8px 24px 24px; color: var(--muted); font-size: .875rem; }
 
 @media (max-width: 900px) {
   .layout { grid-template-columns: 1fr; }
   .chat { height: auto; min-height: 420px; max-height: 70vh; }
-  #posterFrame { min-height: 1000px; }
+  #posterFrame { max-height: none; }
 }

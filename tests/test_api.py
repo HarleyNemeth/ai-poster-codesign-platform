@@ -21,6 +21,24 @@ class FakeLLM:
         return json.dumps(self.reply)
 
 
+PROVIDER_ENV = ["LLM_PROVIDER_ORDER", "GROQ_API_KEY", "GROQ_MODELS", "CLOUDFLARE_API_KEY", "CLOUDFLARE_ACCOUNT_ID",
+                "OPENROUTER_API_KEY", "GEMINI_API_KEY", "OLLAMA_BASE_URL"]
+
+
+@pytest.fixture(autouse=True)
+def isolate(monkeypatch):
+    """Each test starts with no preset providers, no cooldowns and fresh rate-limit budgets."""
+    for k in PROVIDER_ENV:
+        monkeypatch.delenv(k, raising=False)
+    main.reset_cooldowns()
+    main.reset_rate_limits()
+    main._preset_clients.clear()
+    yield
+    main.reset_cooldowns()
+    main.reset_rate_limits()
+    main._preset_clients.clear()
+
+
 @pytest.fixture
 def client():
     return TestClient(main.app)
@@ -246,3 +264,94 @@ def test_invalid_model_json_gives_502(client, monkeypatch):
     monkeypatch.setenv("LLM_API_KEY", "k")
     monkeypatch.setattr(main, "get_llm", lambda: Bad())
     assert gen(client, "x").status_code == 502
+
+
+# ---------- M0: provider router, cooldowns, rate limits, PNG store cap ----------
+
+def test_open_weight_provider_tried_before_custom(client, monkeypatch):
+    calls = []
+
+    class Groq:
+        def complete(self, payload):
+            calls.append(("groq", payload["model"]))
+            raise main.LLMError(429, "quota")
+
+    class Custom:
+        def complete(self, payload):
+            calls.append(("custom", payload["model"]))
+            return '{"template_suggestion": "minimal"}'
+
+    monkeypatch.setenv("GROQ_API_KEY", "g")
+    monkeypatch.setenv("GROQ_MODELS", "m1,m2")
+    monkeypatch.setenv("LLM_API_KEY", "k")
+    monkeypatch.setattr(main, "FALLBACK_MODELS", [])
+    main._preset_clients["groq"] = Groq()
+    monkeypatch.setattr(main, "get_llm", lambda: Custom())
+    assert gen(client, "meetup").json()["template_suggestion"] == "minimal"
+    assert calls == [("groq", "m1"), ("groq", "m2"), ("custom", main.MODEL_NAME)]
+
+
+def test_quota_hit_model_is_skipped_during_cooldown(client, monkeypatch):
+    calls = []
+
+    class Flaky:
+        def complete(self, payload):
+            calls.append(payload["model"])
+            if payload["model"] == main.MODEL_NAME:
+                raise main.LLMError(429, "quota")
+            return '{"template_suggestion": "minimal"}'
+
+    monkeypatch.setenv("LLM_API_KEY", "k")
+    monkeypatch.setattr(main, "FALLBACK_MODELS", ["backup"])
+    monkeypatch.setattr(main, "get_llm", lambda: Flaky())
+    gen(client, "a")
+    gen(client, "b")
+    assert calls == [main.MODEL_NAME, "backup", "backup"]
+
+
+def test_health_lists_provider_chain(client, monkeypatch):
+    monkeypatch.setenv("GROQ_API_KEY", "g")
+    monkeypatch.setenv("LLM_API_KEY", "k")
+    monkeypatch.setattr(main, "get_llm", lambda: FakeLLM({}))
+    body = client.get("/health").json()
+    assert body["llm_configured"] is True
+    assert [p["name"] for p in body["providers"]] == ["groq", "custom"]
+    assert body["model"] == body["providers"][0]["models"][0]
+
+
+def test_cloudflare_needs_account_and_ollama_needs_url(monkeypatch):
+    monkeypatch.setenv("CLOUDFLARE_API_KEY", "c")
+    assert [p.name for p in main.get_providers()] == []
+    monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "acct")
+    monkeypatch.setenv("OLLAMA_BASE_URL", "http://localhost:11434")
+    providers = {p.name: p for p in main.get_providers()}
+    assert set(providers) == {"cloudflare", "ollama"}
+    assert "/accounts/acct/ai/v1/chat/completions" in providers["cloudflare"].client.url
+    assert providers["cloudflare"].json_mode is False
+    assert providers["ollama"].client.url == "http://localhost:11434/v1/chat/completions"
+
+
+def test_per_client_rate_limit(client, llm, monkeypatch):
+    fake = llm({"template_suggestion": "minimal"})
+    monkeypatch.setattr(main, "RATE_PER_MINUTE", 2)
+    assert gen(client, "a").status_code == 200
+    assert gen(client, "b").status_code == 200
+    r = gen(client, "c")
+    assert r.status_code == 429 and r.json()["error"] == "rate_limited"
+    assert len(fake.payloads) == 2  # the limited request never reached the LLM
+
+
+def test_global_daily_cap(client, llm, monkeypatch):
+    llm({"template_suggestion": "minimal"})
+    monkeypatch.setattr(main, "GLOBAL_PER_DAY", 1)
+    assert gen(client, "a").status_code == 200
+    r = client.post("/generate", json={"conversation": [], "mode": "plan"}, headers={"X-Forwarded-For": "9.9.9.9"})
+    assert r.status_code == 429
+
+
+def test_png_store_is_bounded(client, monkeypatch):
+    monkeypatch.setattr(main, "MAX_PNG_ENTRIES", 3)
+    main.PNG_STORE.clear()
+    for _ in range(5):
+        assert client.post("/store-png", json={"data_url": "data:image/png;base64,iVBORw0KGgo="}).status_code == 200
+    assert len(main.PNG_STORE) == 3

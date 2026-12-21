@@ -4,6 +4,10 @@
   const allowedParentOrigins = [window.location.origin];
 
   const poster = document.getElementById('poster');
+  const stage = document.getElementById('stage');
+  const page = document.getElementById('page');
+  const PAGE_W = 794, PAGE_H = 1123;   // A4 portrait at 96 CSS px per inch
+  const EXPORT_SCALE = 3;              // 2382x3369 px, about 288 DPI at A4
   const el = {
     logo: document.getElementById('logo'),
     orgName: document.getElementById('orgName'),
@@ -128,13 +132,78 @@
     const target=large?3.0:4.5;
     bg=normHex(bg,'#ffffff'); fg=normHex(fg,'#111111');
     let ratio=contrastRatio(bg,fg);
-    if(ratio>=target){ el.contrastMsg.style.display='none'; return {bg,fg}; }
+    if(ratio>=target) return {bg,fg};
     const cands=['#000','#111','#222','#333','#fff','#fefefe'];
     let best={fg,ratio};
     for(const c of cands){ const r=contrastRatio(bg,c); if(r>best.ratio) best={fg:c,ratio:r}; }
-    el.contrastMsg.style.display=(best.ratio<target)?'block':'none';
     return {bg,fg:best.fg};
   }
+
+  /* WCAG 2.2 AA over EVERY rendered text element (fixes R1/R2/R9): each element's computed
+     colour is checked against its effective background (nearest opaque ancestor background,
+     which includes template CSS like banners, meta boxes and the CTA). Failing text is switched
+     to black or white, whichever contrasts more. */
+  const TEXT_SELECTORS = '#orgName, #alertBanner, #title, #subtitle, .meta-item strong, .meta-item span, #desc, #ctaText';
+
+  function parseRGB(str){
+    const m = /rgba?\(([^)]+)\)/.exec(str || '');
+    if(!m) return null;
+    const p = m[1].split(/[\s,\/]+/).filter(Boolean).map(Number);
+    return { r:p[0], g:p[1], b:p[2], a: p.length > 3 ? p[3] : 1 };
+  }
+  function lumRGB(c){ return 0.2126*toSRGB(c.r)+0.7152*toSRGB(c.g)+0.0722*toSRGB(c.b); }
+  function ratioRGB(a,b){ const L1=lumRGB(a), L2=lumRGB(b); return (Math.max(L1,L2)+0.05)/(Math.min(L1,L2)+0.05); }
+  function effectiveBg(node){
+    for(let n=node; n; n=n.parentElement){
+      const c = parseRGB(getComputedStyle(n).backgroundColor);
+      if(c && c.a >= 0.5) return c;
+    }
+    return {r:255,g:255,b:255,a:1};
+  }
+  function isLargeText(cs){
+    const px = parseFloat(cs.fontSize), bold = parseInt(cs.fontWeight, 10) >= 700;
+    return px >= 24 || (bold && px >= 18.66);
+  }
+  function enforceContrastAll(){
+    const report = { checked: 0, adjusted: 0, failed: 0, minRatio: Infinity };
+    poster.querySelectorAll(TEXT_SELECTORS).forEach(n => {
+      n.style.removeProperty('color');
+      if(n.getClientRects().length === 0 || !n.textContent.trim()) return;   // hidden or empty
+      const cs = getComputedStyle(n);
+      const fg = parseRGB(cs.color), bg = effectiveBg(n);
+      if(!fg) return;
+      const target = isLargeText(cs) ? 3.0 : 4.5;
+      let r = ratioRGB(fg, bg);
+      report.checked++;
+      if(r < target){
+        const black={r:0,g:0,b:0}, white={r:255,g:255,b:255};
+        const useBlack = ratioRGB(black,bg) >= ratioRGB(white,bg);
+        n.style.color = useBlack ? '#000000' : '#ffffff';
+        r = ratioRGB(useBlack?black:white, bg);
+        report.adjusted++;
+        if(r < target) report.failed++;
+      }
+      report.minRatio = Math.min(report.minRatio, r);
+    });
+    el.contrastMsg.style.display = report.failed ? 'block' : 'none';
+    poster.dataset.contrastChecked = report.checked;
+    poster.dataset.contrastAdjusted = report.adjusted;
+    poster.dataset.contrastFailed = report.failed;
+    return report;
+  }
+
+  /* Scale the fixed-size page to fit the frame (fixes R3/R4/R5). */
+  function fitToFrame(){
+    const pad = 16;
+    const s = Math.min((window.innerWidth - pad*2) / PAGE_W, (window.innerHeight - pad*2) / PAGE_H, 1.5);
+    const scale = Math.max(s, 0.1);
+    page.style.transform = `scale(${scale})`;
+    stage.style.width = (PAGE_W*scale) + 'px';
+    stage.style.height = (PAGE_H*scale) + 'px';
+    stage.style.marginTop = Math.max(pad, (window.innerHeight - PAGE_H*scale)/2) + 'px';
+  }
+  window.addEventListener('resize', fitToFrame);
+  fitToFrame();
 
   function validateInput(d){
     const errs=[];
@@ -156,7 +225,6 @@
     poster.classList.add(cls);
     document.body.classList.add(cls);
 
-    el.alertBanner.style.display = (cls==='template--alert') ? 'block' : 'none';
   }
 
   async function maybeProxy(src){
@@ -195,7 +263,6 @@
 
     const palette = resolvePalette(paletteInput);
     const body=ensureContrast(palette.background, palette.foreground, false);
-    const titleC=ensureContrast(palette.background, palette.foreground, true);
 
     poster.style.setProperty('--bg', body.bg);
     poster.style.setProperty('--fg', body.fg);
@@ -203,7 +270,13 @@
 
     el.orgName.textContent = state.data.organisation_name || '';
     el.title.textContent = state.data.event_title || 'Untitled Event';
-    el.title.style.color = titleC.fg;
+
+    // Hide empty sections instead of rendering placeholders (R6)
+    const brandBar = el.orgName.parentElement;
+    brandBar.style.display = (state.data.organisation_name || state.data.logo_url) ? '' : 'none';
+    const alertText = state.data.alert_text || state.data.banner_text || '';
+    el.alertBanner.textContent = alertText;
+    el.alertBanner.style.display = alertText ? 'block' : 'none';
 
     el.desc.textContent = state.data.event_description || '';
 
@@ -247,13 +320,23 @@
     }
     // Subtitle: CTA text when there is no button to carry it (org name is already in the brand bar)
     el.subtitle.textContent = (!ctaHref && (state.data.call_to_action || state.data.cta_text)) || '';
+    el.subtitle.style.display = el.subtitle.textContent ? '' : 'none';
 
-    postMessageSafe('updated', {});
+    const a11y = enforceContrastAll();
+    postMessageSafe('updated', { contrast: a11y });
   }
 
   async function exportPNG(){
-    const canvas = await html2canvas(poster, { useCORS:true, backgroundColor:null, scale:2 });
-    postMessageSafe('exportPNG', { dataURL: canvas.toDataURL('image/png') });
+    // Capture at 1:1 page size (no preview scaling), then upscale for print resolution.
+    const prev = page.style.transform;
+    page.style.transform = 'none';
+    try {
+      const canvas = await html2canvas(poster, { useCORS:true, backgroundColor:null, scale:EXPORT_SCALE,
+                                                 width:PAGE_W, height:PAGE_H, windowWidth:PAGE_W, windowHeight:PAGE_H });
+      postMessageSafe('exportPNG', { dataURL: canvas.toDataURL('image/png') });
+    } finally {
+      page.style.transform = prev;
+    }
   }
 
   function isAllowedOrigin(origin){ return allowedParentOrigins.includes(origin); }

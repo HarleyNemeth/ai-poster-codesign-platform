@@ -10,6 +10,13 @@ services:
     healthCheckPath: /health
     autoDeployTrigger: checksPass
     envVars:
+      # Open-weight providers are tried first when their keys are set (see .env.example).
+      - key: GROQ_API_KEY
+        sync: false
+      - key: CLOUDFLARE_API_KEY
+        sync: false
+      - key: CLOUDFLARE_ACCOUNT_ID
+        sync: false
       - key: LLM_API_KEY          # Google AI Studio (Gemini) API key: set in the Render dashboard, never committed
         sync: false
       - key: LLM_ENDPOINT

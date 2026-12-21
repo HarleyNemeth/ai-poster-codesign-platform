@@ -95,3 +95,34 @@ These defects undermine the core promise that the system produces accessible, ef
    - distinct templates;
    - contrast enforcement over every rendered colour pair (R9);
    - a manual edit fallback.
+
+## 6. Live verification (21 Dec 2026, commit `d9c2226`, Gemini `gemini-flash-lite-latest`)
+**Verdict: the deployment is successful.** The prototype works end to end on https://ai-poster-codesign.onrender.com.
+
+The first deploy reported `llm_configured: false` because the Render env vars had been saved without a redeploy. A manual deploy fixed it.
+
+### Browser suite on the live site: 16/19, identical to the local run
+- **Pass:**
+  - TC-01, 02, 03, 04, 06, 07, 10, 11, 13, 19 (page level), 20
+  - page load and greeting (3.4 s, warm)
+  - capitalisation preserved
+  - no JS errors
+- **Fail:** TC-08, 09, 16. Refine was deferred as planned.
+
+### API tests from Appendix B on the live site: all pass
+| Endpoint / case | FYP | Live now |
+|---|---|---|
+| `/generate` plan, collect, refine | PASS | PASS (0.9–2.7 s) |
+| `/generate` missing mode → plan | **FAIL** | **PASS** |
+| `/store-png` valid / invalid | PASS / PASS | PASS (200) / PASS (400) |
+| `/dl/{fid}` valid, then reused | PASS / PASS | PASS (200) / PASS (404, single use) |
+| `/img-proxy` valid image | **FAIL** (502) | **PASS** (200) |
+| `/img-proxy` invalid URL | 502 (marked as a pass) | **PASS** (400) |
+| `/img-proxy` private IP (SSRF) | not tested | **PASS** (400, blocked) |
+| `/poster.html` | PASS | PASS |
+
+### New evidence from the live run
+- **Why refine fails:** `/generate` in refine mode returned `{"op":"update","selector":"title","value":{"style":{"fontSize":"larger"}}}`. That's a made-up shape, with no `layout_ops` key. The prompt defines no schema, so the UI finds no ops and says "No layout change needed".
+- **TC-08/09:** "change the template to vibrant" and colour requests are routed to *collect* and answered with "couldn't find any new event details". These requests have no route at all.
+- **Questionable template choice:** "Charity bake sale" → **vibrant**. That template's "Important information" alert banner and red title box make a bake sale look like an emergency notice. This reinforces R6 and R7.
+- **Not re-verified this run:** cold-start behaviour after 15 minutes idle. The page's wake-up handling was verified locally.

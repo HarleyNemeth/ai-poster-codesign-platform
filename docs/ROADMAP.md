@@ -1,50 +1,68 @@
-# Refactor and improvement roadmap (draft)
+# Roadmap
 
-This is a starting proposal to discuss before development begins. The decisions marked **[decide]** are still open.
+This is the working checklist for [`EVOLUTION_PLAN.md`](EVOLUTION_PLAN.md), approved 2026-12-21. A milestone is **done** only when:
+- every box below is ticked,
+- CI passes,
+- the change is live,
+- `PROGRESS.md`, `CHANGELOG.md` and the README are up to date.
 
-## Guiding principles (kept from the FYP)
-- The LLM produces **structured data only**. Rendering is deterministic.
-- Accessibility is **enforced in code**, never left to the model or the user.
-- The co-design workflow is plan, then collect, then refine, but driven by explicit state rather than keyword heuristics.
+**Principles (kept from the FYP):**
+- The LLM writes **structure, never pixels**. Every design element is isolated and editable.
+- Rendering is deterministic.
+- Accessibility and print rules are enforced in code.
+- The human stays in the loop.
+- Everything is **zero-cost**, with an open-weight model as the default.
 
-## Phase 0: Foundations
-- [ ] `git init`, a baseline commit containing `legacy/` untouched, then set up the new structure alongside it.
-- [ ] **[decide]** Drop Wix. **Recommended.** Wix caused the iframe, postMessage and sandbox complexity, plus the dual frontend/backend code split. A standalone web app lets the renderer live in the same page as the chat.
-- [ ] **[decide]** Frontend stack: React + TypeScript (Vite) is recommended. Plain TS is lighter but scales worse once there is an editor UI.
-- [ ] Keep FastAPI for the backend, and pin all dependencies (`uv` or `pip-tools`).
-- [ ] **[decide]** LLM provider. Put it behind a small `LLMClient` interface so it can be swapped. Use native structured output / tool-calling instead of regex JSON extraction.
-- [ ] Config only via env vars and `.env` (git-ignored), with `.env.example` committed. No hard-coded origins.
+## Discovery (with the design company, no code)
+- [ ] Print spec sheet: file format (PDF/X-1a / X-4 / plain PDF), CMYK profile, press or RIP, bleed, safe zone
+- [ ] 5–10 anonymised past jobs (menus, posters, banners), including the AI reference images clients brought in
+- [ ] Common banner sizes, materials and viewing distances
+- [ ] Permission to name the design company in the portfolio; choose a product name
+- [ ] Accounts: retry the Groq sign-up; create a free Cloudflare account
 
-## Phase 1: Make the core loop correct
-- [ ] Define one **poster schema** (Pydantic, mirrored as TS types). Fields: title, description, date, time, location, organisation, CTA (text plus url/phone/email), template, palette, images, alt text, layout overrides.
-- [ ] Make the **server-side session state machine** the authority over which phase the conversation is in. The client no longer guesses with regex.
-- [ ] Add an **intent classification** step on each user turn: provide/correct details, change style, change layout, export, or off-topic.
-  - This fixes TC-07, TC-08 and TC-09, and removes the "yes/gov" substring bug.
-- [ ] Extract **only the changed fields** each turn, and merge them into state. Stop re-extracting the whole conversation. Preserve case.
-- [ ] Make refine produce a **typed, validated op list** (for example `set_template`, `set_palette`, `set_font_scale(element, size)`, `toggle(element)`, `reorder(...)`), and apply it to the poster state. Rendering then happens from that state.
-- [ ] Include all 6 templates everywhere, generated from one registry. This fixes TC-20.
-- [ ] Complete CTA rendering, including email. This fixes TC-10.
+## M0: Stabilise the prototype → `v0.1-prototype`
+- [x] R1/R2/R9: contrast enforced for every text/background pair (meta labels, title on coloured templates)
+- [x] R3/R4/R5: the poster is a fixed-aspect page scaled to fit, so the layout no longer collapses or clips
+- [x] R6: hide the brand bar and alert banner when they're empty
+- [x] R8: show the tip only before details are added
+- [x] Per-IP rate limiting on `/generate`; cap on the PNG store
+- [x] `/health` reports the provider chain
+- [x] Multi-provider fallback (open-weight providers first, Gemini last). Code is done; it needs a Groq or Cloudflare key on Render to go live
+- [x] Living docs: PROGRESS, CHANGELOG, README notice
+- [ ] Verify on the live site after deploy, then tag `v0.1-prototype`
 
-## Phase 2: Accessibility and design quality
-- [ ] Move the contrast logic into a tested module that runs on **every** palette change, including user-chosen colours.
-  - Auto-adjust colours and tell the user what changed.
-- [ ] Make the templates genuinely distinct in layout and typography, not just recoloured.
-- [ ] Add a minimum font size, line-height and spacing rules (WCAG 1.4.4 and 1.4.12) and text-overflow handling for long descriptions.
-- [ ] Generate alt text for any images.
-- [ ] Add automated a11y checks (axe-core) to CI.
+## M1: Foundations
+- [ ] Monorepo layout (`apps/web`, `apps/api`, `packages/schema`)
+- [ ] ADR-002: Design Document schema; ADR-003: print pipeline (ADR-001, the LLM provider router, was written in M0)
+- [ ] Design Document JSON Schema v1, with generated Pydantic and TS types
+- [ ] Tooling: ruff, mypy, TS strict mode, pre-commit, licence allow-list check
+- [ ] LLM router (quotas, circuit breaker) and eval harness
+- [ ] **Spike:** one real the design company menu, hand-built as a Design Document, rendered to SVG and a PDF with bleed, then test-printed
 
-## Phase 3: Export and assets
-- [ ] Export PNG **and print-ready PDF**: either client-side (`html-to-image`) or server-side (Playwright). **[decide]**
-- [ ] Image and logo upload instead of URL proxying. If URL fetching is kept: allowlist schemes, block private IP ranges (SSRF), follow redirects, and cap the size.
-- [ ] Remove the in-memory PNG store. Download directly in the browser, or use object storage if server-side.
+## M2: Menu co-design MVP
+- [ ] Menu layout recipes (A4/A3, 1–2 columns, sections, prices, dietary icons)
+- [ ] SVG editor: select, move, edit text, lock, undo/redo, layers panel
+- [ ] Chat produces typed, validated ops (fixes refine: TC-08, TC-09, TC-16)
+- [ ] Brand kit (OFL fonts, colours, logo)
+- [ ] Accessibility validator over all pairs and minimum sizes
 
-## Phase 4: Quality and delivery
-- [ ] pytest with a mocked LLM client: prompt contracts, merge logic, state machine, contrast maths.
-- [ ] Vitest for the renderer and Playwright for end-to-end tests of the chat-to-poster-to-export flow.
-- [ ] Structured logging and proper error responses (no bare `except:`).
-- [ ] Docker, CI with GitHub Actions, then deployment. **[decide]** Hosting: one that avoids cold-start timeouts, or add a warm-up.
-- [ ] Stream LLM output for perceived speed.
+## M3: Print-ready export → `v1.0-mvp`
+- [ ] ReportLab + pikepdf PDF: 3 mm bleed, crop marks, TrimBox/BleedBox, embedded fonts
+- [ ] Optional CMYK with ICC output intent (redistributable profile)
+- [ ] Preflight report (effective DPI, safe zone, overset text, fonts)
+- [ ] Golden-file PDF tests and veraPDF in CI
+- [ ] Real print accepted by the design company
 
-## Later
-- Usability study with non-designers (the report's top evaluation gap).
-- Saved projects and accounts, multi-page/size formats (A4, social media), speech input, multi-language support.
+## M4: Posters, flyers and banners
+- [ ] Size presets A5–A1, DL, roller banner 850×2000 mm, 3×1 m; large-format DPI rules
+- [ ] "Resize to format", keeping hierarchy and brand
+
+## M5: Reference image import
+- [ ] Browser OCR → text elements; inpainting to clean the background plate
+- [ ] Click-to-isolate segmentation → image elements; palette extraction
+- [ ] VLM layout proposal; review wizard to confirm each element
+
+## M6: Polish and research
+- [ ] Multi-page menus, variants, read-only client proof link
+- [ ] Usability study at the design company vs the dissertation baseline
+- [ ] Optional: AI asset generation via a free open model (licence-checked)
