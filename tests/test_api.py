@@ -319,6 +319,11 @@ def test_health_lists_provider_chain(client, monkeypatch):
     assert body["model"] == body["providers"][0]["models"][0]
 
 
+def test_health_reports_deployed_commit(client, monkeypatch):
+    monkeypatch.setenv("RENDER_GIT_COMMIT", "f2f63f1abcdef")
+    assert client.get("/health").json()["version"] == "f2f63f1"
+
+
 def test_cloudflare_needs_account_and_ollama_needs_url(monkeypatch):
     monkeypatch.setenv("CLOUDFLARE_API_KEY", "c")
     assert [p.name for p in main.get_providers()] == []

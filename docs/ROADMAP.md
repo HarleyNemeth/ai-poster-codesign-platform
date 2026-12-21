@@ -30,7 +30,7 @@ This is the working checklist for [`EVOLUTION_PLAN.md`](EVOLUTION_PLAN.md), appr
 - [x] `/health` reports the provider chain
 - [x] Multi-provider fallback (open-weight providers first, Gemini last). Code is done; it needs a Groq or Cloudflare key on Render to go live
 - [x] Living docs: PROGRESS, CHANGELOG, README notice
-- [ ] Verify on the live site after deploy, then tag `v0.1-prototype`
+- [x] Verified live (16/19 FYP cases; only refine fails, as planned for M2). Tag `v0.1-prototype` on f2f63f1
 
 ## M1: Foundations
 - [ ] Monorepo layout (`apps/web`, `apps/api`, `packages/schema`)

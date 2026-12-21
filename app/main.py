@@ -421,6 +421,7 @@ def health():
     providers = get_providers()
     return {
         "status": "ok",
+        "version": (os.getenv("RENDER_GIT_COMMIT") or "dev")[:7],  # set by Render: confirms which build is live
         "llm_configured": bool(providers),
         "model": providers[0].models[0] if providers else None,
         "providers": [{"name": p.name, "models": p.models} for p in providers],

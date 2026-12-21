@@ -2,6 +2,12 @@
 
 Newest entries first. Each entry gives the date, the milestone, what changed and why, and the evidence (tests, screenshots, live checks).
 
+## 2026-12-21: M0 verified live → `v0.1-prototype` (commit f2f63f1)
+- **Live E2E (real open-weight models via Groq):** 16/19 pass, including TC-10, which is fixed by the router failover. The only failures are the known refine cases (TC-08, TC-09, TC-16), planned for M2.
+- **Live renderer check:** passes everything (6 templates × 2 viewports, empty states, a 2382×3369 export).
+- **Follow-up:** `/health` now reports the deployed commit (`version`), so live checks can confirm the build.
+- **Observation for M2:** dates are not normalised by the model ("14 March 2027"). The Design Document should store ISO dates and format them in the renderer.
+
 ## 2026-12-21: M0 live verification and the design company research
 - **Live (commit 595c5a0):**
   - `/health` shows the chain groq, then cloudflare, then custom (Gemini). Groq answers in about 1.2 s.

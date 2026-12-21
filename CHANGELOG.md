@@ -7,7 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - `docs/EVOLUTION_PLAN.md` (audit, research and plan), a milestone `docs/ROADMAP.md`, `docs/PROGRESS.md` and this changelog.
 - LLM provider router: Groq, Cloudflare Workers AI, OpenRouter and Ollama (open-weight, tried first), then Gemini, then a custom provider. Models are skipped for a cooldown after a 429 ([ADR-001](docs/adr/001-llm-provider-router.md)).
 - Per-client and global daily request budgets on `/generate`.
-- `/health` lists the provider chain.
+- `/health` lists the provider chain and the deployed commit (`version`).
 - `tests/e2e/check_renderer.py` and a CI `renderer` job (WCAG contrast on every text pair, no clipping, export size).
 ### Changed
 - The poster is a fixed A4 page scaled to fit the preview. PNG export is 2382×3369 px (about 288 DPI).
