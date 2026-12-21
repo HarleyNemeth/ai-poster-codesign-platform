@@ -183,11 +183,28 @@ with sync_playwright() as p:
     ctx.close()
 
     # ---------- TC-13 input locked while waiting ----------
+    # Observe the controls at the moment /chat is in flight. (Checking after page.press raced the stub model,
+    # which can answer within milliseconds on a fast CI runner, so the lock was already released.)
     ctx, page, errors, _ = fresh(browser)
+    page.evaluate("""() => {
+      const real = window.fetch;
+      window.__lock = null;
+      window.fetch = async (url, opts) => {
+        if (String(url).includes('/chat')) {
+          window.__lock = { send: document.querySelector('#btnSend').disabled, input: document.querySelector('#msgInput').disabled };
+          await new Promise(r => setTimeout(r, 800));
+          window.__lock.stillLocked = document.querySelector('#btnSend').disabled;
+        }
+        return real(url, opts);
+      };
+    }""")
     page.fill("#msgInput", S["describe"]); page.press("#msgInput", "Enter")
-    locked = page.is_disabled("#btnSend")
+    page.wait_for_function("window.__lock && 'stillLocked' in window.__lock", timeout=30000)
     page.wait_for_function("!document.querySelector('#btnSend').disabled", timeout=90000)
-    record("TC-13", "Input locked while waiting", locked)
+    lock = page.evaluate("window.__lock")
+    unlocked = not page.is_disabled("#msgInput")
+    record("TC-13", "Input locked while waiting", lock["send"] and lock["input"] and lock["stillLocked"] and unlocked,
+           f"{lock}, unlocked after reply={unlocked}")
     ctx.close()
 
     # ---------- TC-19 mobile ----------

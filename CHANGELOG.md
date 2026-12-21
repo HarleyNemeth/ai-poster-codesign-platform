@@ -30,6 +30,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - The poster is a fixed A4 page scaled to fit the preview. PNG export is 2382×3369 px (about 288 DPI).
 - Layout composition fills the page instead of stretching rows.
 ### Fixed
+- CI: TC-13 (input locked while waiting) was flaky against the instant stub model on Linux runners. It now records the controls' state while the `/chat` request is in flight.
 - Clicking the button link inside the editor no longer navigates the preview away.
 - R1: dark-mode meta labels were 1.26:1 contrast.
 - R2: the vibrant title was black on red.
