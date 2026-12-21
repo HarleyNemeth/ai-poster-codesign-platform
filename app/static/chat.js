@@ -1,43 +1,33 @@
-// chat.js
-// Port of the FYP Wix page code (legacy/Wix_code/wix_frontend.page.js) and Wix backend
-// module (legacy/Wix_code/PosterAPI.jsw) to plain browser JavaScript.
-// Workflow is unchanged: PLAN -> GOV CHECK -> COLLECT -> REFINE.
+// chat.js: thin client for the conversation engine (POST /chat, see app/assistant.py).
+// The FYP's client-side state machine (regex refine detection, forced government question,
+// whole-conversation re-extraction) was replaced; the server now interprets each message.
+// The dissertation-faithful version is preserved at the v0.1-prototype tag.
 (function () {
   const ORIGIN = window.location.origin;
-  const TEMPLATES = ["government", "modern", "minimal", "vibrant", "corporate", "dark_mode"];
-  const TEMPLATE_RE = "government|modern|minimal|vibrant|corporate|dark_mode|dark mode";
-  const CONTENT_FIELDS = [
-    "event_title", "event_description", "date", "time", "location",
-    "organisation_name", "call_to_action", "cta_url", "cta_phone", "cta_email"
-  ];
-
+  const STORE_KEY = "pcd.poster.v1";
+  const SETTINGS_KEY = "pcd.settings.v1";
+  const FORMATS = { A6: [105, 148], A5: [148, 210], A4: [210, 297], A3: [297, 420], A2: [420, 594], A1: [594, 841],
+                    DL: [99, 210], SQ: [200, 200], RB: [850, 2000], BN: [3000, 1000] };
+  const $ = id => document.getElementById(id);
   const ui = {
-    chatLog: document.getElementById("chatLog"),
-    form: document.getElementById("chatForm"),
-    input: document.getElementById("msgInput"),
-    send: document.getElementById("btnSend"),
-    download: document.getElementById("btnDownload"),
-    status: document.getElementById("statusText"),
-    frame: document.getElementById("posterFrame"),
+    chatLog: $("chatLog"), form: $("chatForm"), input: $("msgInput"), send: $("btnSend"), chips: $("chips"),
+    download: $("btnDownload"), pdf: $("btnPdf"), status: $("statusText"), frame: $("posterFrame"),
+    btnNew: $("btnNew"), fmt: $("fmtSelect"), orient: $("orientSelect"), bleed: $("bleedInput"), safe: $("safeInput"),
+    dpi: $("dpiSelect"), guides: $("guidesToggle"), custom: $("customSize"), customW: $("customW"), customH: $("customH"),
+    note: $("exportNote"),
   };
 
-  let conversation = [];
-  let currentPosterData = null;
-  let lastDownloadTimer = null;
-  let iframeIsReady = false;
+  let poster = load(STORE_KEY) || {};
+  let lastAssistant = "";
+  let exportTimer = null;
 
-  let state = "plan";
-  let templateChosen = false;
-  let govMode = false;
-  let tipShown = false;
-  let suggestionsApplied = false; // ensures suggestions apply only once
+  function load(k) { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch (_) { return null; } }
+  function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) { /* private mode */ } }
 
-  /* ---------- UI helpers (replace Wix $w elements) ---------- */
-
+  /* ---------- chat UI ---------- */
   function escapeHtml(s) {
     return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   }
-
   function appendToChat(role, text) {
     const li = document.createElement("li");
     li.className = `msg msg--${role}`;
@@ -45,303 +35,143 @@
     li.innerHTML = `<span class="who">${role === "user" ? "You" : "Assistant"}</span>${body}`;
     ui.chatLog.appendChild(li);
     ui.chatLog.scrollTop = ui.chatLog.scrollHeight;
+    if (role === "assistant") lastAssistant = text;
   }
-
-  function setStatus(t) { ui.status.textContent = t || ""; }
-
-  function setBusy(busy) {
-    ui.send.disabled = busy;
-    ui.input.disabled = busy;
-  }
-
-  function safePostToIframe(obj) {
-    if (!obj.payload) obj.payload = {};
-    try { ui.frame.contentWindow.postMessage(obj, ORIGIN); } catch (e) { console.warn("postMessage failed", e); }
-  }
-
-  /* ---------- Pure helpers (unchanged from Wix page code) ---------- */
-
-  function mergePosterData(base, incoming) {
-    const out = { ...(base || {}) };
-    if (incoming && typeof incoming === "object") {
-      Object.keys(incoming).forEach(k => {
-        const v = incoming[k];
-        if (v !== undefined && v !== null && String(v).trim() !== "") out[k] = v;
-      });
-    }
-    return out;
-  }
-
-  function extractTemplate(text) {
-    if (!text) return "";
-    const lower = text.toLowerCase().trim().replace("dark mode", "dark_mode");
-    if (TEMPLATES.includes(lower)) return lower;
-    const loose = lower.match(/\b(government|modern|minimal|vibrant|corporate|dark_mode)\b/);
-    return loose ? loose[1] : "";
-  }
-
-  function detectRefineIntent(text) {
-    return /\b(bigger|smaller|move|reorder|hide|show|spacing|closer|further|below|above)\b/i.test(text);
-  }
-
-  function isYes(text) { return /\b(yes|yeah|yep|sure|ok|okay|of course|affirmative)\b/i.test(text); }
-  function isNo(text) { return /\b(no|nope|nah|not really)\b/i.test(text); }
-
-  function changedFields(before, after) {
-    return CONTENT_FIELDS.filter(k => (before || {})[k] !== (after || {})[k]);
-  }
-
-  /* ---------- API wrapper (port of PosterAPI.jsw) ---------- */
-
-  function normalizeConversation(originalConv = [], latestUserText = "") {
-    const conv = Array.isArray(originalConv) ? [...originalConv] : [];
-    const u = (latestUserText || "").toLowerCase();
-    const injected = [];
-
-    const templateRegex = new RegExp(
-      `\\b(?:template|change\\s+template\\s+(?:to|into)|use)\\s*(?:[:=])?\\s*(${TEMPLATE_RE})\\b`, "i");
-    const tMatch = u.match(templateRegex);
-    if (tMatch && tMatch[1]) injected.push({ role: "user", content: `template=${tMatch[1].trim().replace(" ", "_")}` });
-
-    const colorMatch =
-      u.match(/\bcolou?r(?:_scheme)?(?:\s*[:=])?\s*([#a-z0-9_\-]+)\b/i) ||
-      u.match(/\bpalette(?:\s*[:=])?\s*([#a-z0-9_\-]+)\b/i);
-    if (colorMatch && colorMatch[1]) injected.push({ role: "user", content: `colour_scheme=${colorMatch[1].trim()}` });
-
-    // Hints below use the original text so URLs/emails keep their case.
-    const raw = latestUserText || "";
-    const ctaMatch = raw.match(/\b(call to action|cta)\s*[:=]\s*([^,]+)$/i);
-    if (ctaMatch && ctaMatch[2]) injected.push({ role: "user", content: `call_to_action=${ctaMatch[2].trim()}` });
-
-    const urlMatch = raw.match(/\b(https?:\/\/[^\s]+)/i);
-    if (urlMatch && urlMatch[1]) injected.push({ role: "user", content: `cta_url=${urlMatch[1].trim()}` });
-
-    const emailMatch = raw.match(/\b([\w.+-]+@[\w-]+\.[\w.-]+)\b/);
-    if (emailMatch && emailMatch[1]) injected.push({ role: "user", content: `cta_email=${emailMatch[1]}` });
-
-    const telMatch = raw.match(/(\+?\d[\d\s\-]{6,}\d)/);
-    if (telMatch && telMatch[1]) injected.push({ role: "user", content: `cta_phone=${telMatch[1].replace(/\s+/g, "")}` });
-
-    if (injected.length) conv.push(...injected);
-    return conv;
-  }
-
-  function keepOnlyRequiredFollowUp(data) {
-    if (!data || !Array.isArray(data.follow_up)) return data;
-    const REQUIRED = new Set(["template", "event_title", "event_description", "date", "time", "location"]);
-    return { ...data, follow_up: data.follow_up.filter(f => REQUIRED.has(f)) };
-  }
-
-  async function generatePosterData(conv, prevData, mode = "plan") {
-    const lastUserMsg = [...conv].reverse().find(m => m && m.role === "user");
-    const body = JSON.stringify({
-      conversation: normalizeConversation(conv, lastUserMsg?.content || ""),
-      prev_data: prevData || null,
-      mode,
+  function setChips(list) {
+    ui.chips.innerHTML = "";
+    (list || []).forEach(t => {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "chip"; b.textContent = t;
+      b.addEventListener("click", () => { ui.input.value = t; ui.form.requestSubmit(); });
+      ui.chips.appendChild(b);
     });
-
-    let res;
-    try {
-      res = await fetch("/generate", { method: "POST", headers: { "Content-Type": "application/json" }, body });
-    } catch (err) {
-      throw new Error("I couldn't reach the server. Check your connection and try again.");
-    }
-
-    const raw = await res.text();
-    let data = null;
-    try { data = JSON.parse(raw); } catch (_) { /* handled below */ }
-
-    if (res.status === 429) throw new Error(data?.detail || "The free AI quota is busy. Please wait a minute and try again.");
-    if (res.status === 503) throw new Error("The AI service isn't configured right now. Please try again later.");
-    if (res.status === 502) throw new Error("The free AI service is busy or slow right now. Please send that message again.");
-    if (!res.ok) throw new Error(`Something went wrong (HTTP ${res.status}). Please try again.`);
-    if (!data) throw new Error("The server returned an unexpected response.");
-
-    return keepOnlyRequiredFollowUp(data);
   }
+  function setStatus(t) { ui.status.textContent = t || ""; }
+  function setBusy(b) { ui.send.disabled = b; ui.input.disabled = b; ui.chips.querySelectorAll("button").forEach(x => x.disabled = b); }
 
-  /* ---------- Iframe messages ---------- */
+  /* ---------- renderer bridge ---------- */
+  function post(type, payload) {
+    try { ui.frame.contentWindow.postMessage({ type, payload: payload || {} }, ORIGIN); } catch (e) { console.warn(e); }
+  }
+  function pushPoster() { post("updatePoster", poster); }
+
+  function readSettings() {
+    let [w, h] = ui.fmt.value === "custom"
+      ? [Number(ui.customW.value) || 210, Number(ui.customH.value) || 297]
+      : FORMATS[ui.fmt.value];
+    const landscape = ui.orient.value === "landscape";
+    if (ui.fmt.value !== "custom" && (landscape ? w < h : w > h)) [w, h] = [h, w];
+    return {
+      format: ui.fmt.value, orientation: ui.orient.value, width_mm: w, height_mm: h,
+      bleed_mm: Math.max(0, Math.min(10, Number(ui.bleed.value) || 0)),
+      safe_mm: Math.max(0, Math.min(50, Number(ui.safe.value) || 0)),
+      dpi: Number(ui.dpi.value) || 300, guides: ui.guides.checked,
+    };
+  }
+  function applySettingsToForm(s) {
+    if (!s) return;
+    ui.fmt.value = s.format || "A4"; ui.orient.value = s.orientation || "portrait";
+    ui.bleed.value = s.bleed_mm ?? 3; ui.safe.value = s.safe_mm ?? 5; ui.dpi.value = String(s.dpi || 300);
+    ui.guides.checked = s.guides !== false;
+    if (s.format === "custom") { ui.customW.value = s.width_mm; ui.customH.value = s.height_mm; }
+  }
+  function pushSettings() {
+    const s = readSettings();
+    ui.custom.hidden = s.format !== "custom";
+    ui.frame.style.aspectRatio = `${s.width_mm + 2 * s.bleed_mm} / ${s.height_mm + 2 * s.bleed_mm}`;
+    save(SETTINGS_KEY, s);
+    post("setPage", s);
+  }
 
   window.addEventListener("message", event => {
     if (event.origin !== ORIGIN || event.source !== ui.frame.contentWindow) return;
-    const data = event.data;
-    if (!data || typeof data !== "object") return;
-    const { type, payload } = data;
-
-    if (lastDownloadTimer && type === "exportPNG") { clearTimeout(lastDownloadTimer); lastDownloadTimer = null; }
-
-    if (type === "boot") {
-      safePostToIframe({ type: "init" });
-    } else if (type === "ready") {
-      iframeIsReady = true;
-      safePostToIframe({ type: "init" });
-      if (currentPosterData) safePostToIframe({ type: "updatePoster", payload: currentPosterData });
-    } else if (type === "updated") {
-      setStatus("Poster updated.");
-      setTimeout(() => setStatus(""), 800);
-      // Only prompt for details while none have been given yet (R8)
-      const hasDetails = currentPosterData && ["event_title", "event_description", "date", "time", "location"]
-        .some(k => currentPosterData[k]);
-      if (!tipShown && templateChosen && state === "collect" && !hasDetails) {
-        tipShown = true;
-        appendToChat("assistant", "Great! Now add the event details: title, description, date, time and location.");
-      }
-    } else if (type === "exportPNG") {
-      const dataURL = payload?.dataURL;
-      if (!dataURL) { appendToChat("assistant", "Error generating PNG."); return; }
+    const { type, payload } = event.data || {};
+    if (type === "ready") {
+      pushSettings();
+      if (Object.keys(poster).length) pushPoster();
+    } else if (type === "exportPNG" || type === "exportPDF") {
+      clearTimeout(exportTimer);
       const a = document.createElement("a");
-      a.href = dataURL;
-      a.download = "poster.png";
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      appendToChat("assistant", "Your poster has been downloaded as poster.png.");
-    } else if (type === "error") {
-      console.debug("[renderer]", payload?.message);
+      a.href = payload.dataURL;
+      a.download = type === "exportPDF" ? "poster-print.pdf" : "poster.png";
+      document.body.appendChild(a); a.click(); a.remove();
+      setStatus("");
+      ui.note.textContent = payload.note || "";
+    } else if (type === "exportError") {
+      clearTimeout(exportTimer); setStatus("");
+      appendToChat("assistant", payload.message || "Export failed. Please try again.");
     }
   });
 
-  /* ---------- Send handler (PLAN, GOV CHECK, COLLECT, REFINE) ---------- */
+  function requestExport(format) {
+    clearTimeout(exportTimer);
+    setStatus(format === "pdf" ? "Preparing the print PDF…" : "Preparing the PNG…");
+    exportTimer = setTimeout(() => { setStatus(""); appendToChat("assistant", "The export didn't finish. Please try again."); }, 60000);
+    post("exportRequest", { format, dpi: readSettings().dpi });
+  }
 
-  function finish() {
-    setBusy(false);
-    ui.input.value = "";
-    ui.input.focus();
-    setStatus("");
+  /* ---------- conversation ---------- */
+  async function chat(message) {
+    let res;
+    try {
+      res = await fetch("/chat", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message, poster, last_assistant: lastAssistant }) });
+    } catch (_) { throw new Error("I couldn't reach the server. Check your connection and try again."); }
+    let data = null;
+    try { data = await res.json(); } catch (_) { /* below */ }
+    if (res.status === 429) throw new Error(data?.detail || "The free AI quota is busy. Please wait a minute and try again.");
+    if (res.status === 503) throw new Error("The AI service isn't configured right now. Please try again later.");
+    if (res.status === 502) throw new Error("The AI service had a hiccup. Please send that again.");
+    if (!res.ok || !data) throw new Error(`Something went wrong (HTTP ${res.status}). Please try again.`);
+    return data;
   }
 
   async function handleSend() {
     const text = (ui.input.value || "").trim();
     if (!text) return;
-
     appendToChat("user", text);
-    conversation.push({ role: "user", content: text });
-    setBusy(true);
-    setStatus("Thinking…");
-
+    ui.input.value = "";
+    setBusy(true); setStatus("Thinking…");
     try {
-      // REFINE mode (known limitation: layout ops are not applied by the renderer yet)
-      if (state !== "plan" && state !== "govCheck" && detectRefineIntent(text)) {
-        state = "refine";
-        const data = await generatePosterData(conversation, currentPosterData, "refine");
-        const ops = data.layout_ops || [];
-        if (ops.length > 0) {
-          safePostToIframe({ type: "applyLayoutOps", payload: ops });
-          appendToChat("assistant", "Okay! Adjusting layout...");
-        } else {
-          appendToChat("assistant", "No layout change needed.");
-        }
-        return;
-      }
-
-      // GOV check
-      if (state === "govCheck") {
-        if (isYes(text)) {
-          govMode = true;
-          templateChosen = true;
-          currentPosterData = mergePosterData(currentPosterData, { template: "government", colour_scheme: "govuk_default" });
-          safePostToIframe({ type: "updatePoster", payload: currentPosterData });
-          appendToChat("assistant", "Government guidelines enabled.\nNow tell me your event details.");
-          state = "collect";
-        } else if (isNo(text)) {
-          appendToChat("assistant", "Great! Now tell me your event details.");
-          state = "collect";
-        } else {
-          appendToChat("assistant", "Please answer yes or no.");
-        }
-        return;
-      }
-
-      // PLAN
-      if (state === "plan") {
-        const data = await generatePosterData(conversation, currentPosterData, "plan");
-        const t = data.template_suggestion;
-        const p = data.palette_suggestion;
-        if (t) {
-          templateChosen = true;
-          currentPosterData = mergePosterData(currentPosterData, { template: t, colour_scheme: p });
-          safePostToIframe({ type: "updatePoster", payload: currentPosterData });
-          appendToChat("assistant", `I recommend the **${t.replace("_", " ")}** template.\nReason: ${data.template_rationale || ""}`);
-        }
-        if (data.ask_government_guidelines) {
-          appendToChat("assistant", "Should this follow **Government guidelines**? (yes/no)");
-          state = "govCheck";
-        } else {
-          appendToChat("assistant", "Now tell me your event details.");
-          state = "collect";
-        }
-        return;
-      }
-
-      // COLLECT (also used for "refine" state messages without layout keywords, as before)
-      const data = await generatePosterData(conversation, currentPosterData, "collect");
-      const missing = Array.isArray(data.follow_up) ? data.follow_up : [];
-      const extracted = {};
-      CONTENT_FIELDS.forEach(k => { if (data[k] !== undefined) extracted[k] = data[k]; });
-
-      const before = currentPosterData;
-      currentPosterData = mergePosterData(currentPosterData, extracted);
-
-      if (!missing.length && !suggestionsApplied) {
-        const mapped = {
-          event_title: data.suggested_title || currentPosterData.event_title,
-          event_description: data.suggested_description || currentPosterData.event_description,
-          call_to_action: data.suggested_cta_text || currentPosterData.call_to_action,
-          alt_text_hero: data.suggested_alt_text_hero,
-          alt_text_logo: data.suggested_alt_text_logo,
-        };
-        const hadSuggestions = Object.keys(data).some(k => k.startsWith("suggested_"));
-        currentPosterData = mergePosterData(currentPosterData, mapped);
-        suggestionsApplied = true;
-        if (hadSuggestions) appendToChat("assistant", "I've improved your text for clarity and accessibility!");
-      }
-
-      const changed = changedFields(before, currentPosterData);
-      if (changed.length) safePostToIframe({ type: "updatePoster", payload: currentPosterData });
-
-      if (missing.length) {
-        const pretty = missing.map(f => f.replace(/_/g, " ").replace("event ", "")).join(", ");
-        appendToChat("assistant", `${changed.length ? "Got it, I've added that to the poster. " : ""}Still missing: ${pretty}.`);
-      } else if (changed.length) {
-        appendToChat("assistant", "Poster updated with your details! Click **Download PNG** when you're happy.");
-      } else {
-        appendToChat("assistant", "I couldn't find any new event details in that message. Could you rephrase, e.g. \"Date: 12 March, 2pm at the Town Hall\"?");
-      }
+      const data = await chat(text);
+      poster = data.poster || {};
+      save(STORE_KEY, poster);
+      pushPoster();
+      appendToChat("assistant", data.reply);
+      setChips(data.suggestions);
+      if (data.action === "export") requestExport("pdf");
     } catch (err) {
       appendToChat("assistant", err.message || String(err));
     } finally {
-      finish();
+      setBusy(false); setStatus(""); ui.input.focus();
     }
   }
 
-  /* ---------- Download ---------- */
-
-  function handleDownload() {
-    if (lastDownloadTimer) clearTimeout(lastDownloadTimer);
-    lastDownloadTimer = setTimeout(() => {
-      appendToChat("assistant", "I didn't receive the image. Please try again.");
-    }, 6000);
-    safePostToIframe({ type: "exportRequest" });
+  function greet() {
+    if (Object.keys(poster).length) {
+      appendToChat("assistant", "Welcome back. Your last poster is restored. Ask for any change, or start a new poster.");
+      setChips(["Make the title larger", "Try a dark version", "Write a short description for me"]);
+    } else {
+      appendToChat("assistant", "Tell me about your event: what it is, when and where. I'll suggest a design and build " +
+        "the poster with you. You can change anything by asking, like \"use a navy accent\" or \"make the title bigger\".");
+      setChips(["A Friday jazz night at a café", "A charity bake sale at the community centre", "A beginners' pottery workshop"]);
+    }
   }
-
-  /* ---------- Startup: wake the (free-tier) server, then greet ---------- */
 
   async function waitForServer() {
     setBusy(true);
     const started = Date.now();
-    for (let attempt = 0; attempt < 30; attempt++) {
+    for (let i = 0; i < 30; i++) {
       try {
         const res = await fetch(`/health?ts=${Date.now()}`, { cache: "no-store" });
         if (res.ok) {
           const h = await res.json();
-          setStatus("");
-          appendToChat("assistant", "Tell me about the poster you want to create.\nI will suggest a template based on what you describe.");
+          setStatus(""); setBusy(false); greet();
           if (!h.llm_configured) appendToChat("assistant", "Note: the AI service isn't configured on this server, so replies will fail.");
-          setBusy(false);
           ui.input.focus();
           return;
         }
-      } catch (_) { /* server still waking */ }
+      } catch (_) { /* waking */ }
       if (Date.now() - started > 3000) setStatus("Waking up the server, this can take up to a minute…");
       await new Promise(r => setTimeout(r, 3000));
     }
@@ -349,12 +179,19 @@
     appendToChat("assistant", "The server isn't responding right now. Please refresh the page to try again.");
   }
 
+  /* ---------- wiring ---------- */
   ui.form.addEventListener("submit", e => { e.preventDefault(); handleSend(); });
-  ui.input.addEventListener("keydown", e => {
-    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ui.form.requestSubmit(); }
+  ui.input.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ui.form.requestSubmit(); } });
+  ui.download.addEventListener("click", () => requestExport("png"));
+  ui.pdf.addEventListener("click", () => requestExport("pdf"));
+  ui.btnNew.addEventListener("click", () => {
+    poster = {}; save(STORE_KEY, poster); pushPoster();
+    ui.chatLog.innerHTML = ""; lastAssistant = ""; greet();
   });
-  ui.download.addEventListener("click", handleDownload);
-  ui.frame.addEventListener("load", () => setTimeout(() => safePostToIframe({ type: "init" }), 100));
+  document.getElementById("docSettings").addEventListener("change", pushSettings);
+  document.getElementById("docSettings").addEventListener("submit", e => e.preventDefault());
+  applySettingsToForm(load(SETTINGS_KEY));
+  ui.custom.hidden = ui.fmt.value !== "custom";
 
   waitForServer();
 })();

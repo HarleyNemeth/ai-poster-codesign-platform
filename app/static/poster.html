@@ -2,221 +2,166 @@
 <html lang="en">
 <head>
   <meta charset="utf-8"/>
-  <title>Poster Renderer</title>
+  <title>Poster renderer</title>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
-
+  <!-- All poster fonts are SIL Open Font License: free to embed in commercial print. -->
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;700&display=block"/>
   <style>
-  :root {
-    --bg: #ffffff;
-    --fg: #111111;
-    --accent: #005ea5;
-    --warn: #d4351c;
-    --muted: #6f777b;
-    --padding: 24px;
-    --radius: 12px;
-    --maxw: 1200px;
-  }
-  html, body {
-    margin: 0; padding: 0;
-    background: #e9ebee; color: var(--fg);
-    font-family: system-ui, -apple-system, Segoe UI, Inter, Roboto, Helvetica, Arial, sans-serif;
-    overflow: hidden;
-  }
-  /* The poster is a fixed A4 portrait page (210x297mm at 96 CSS px/in) scaled to fit the frame,
-     so the layout is identical on every screen and in the export. */
+  html, body { margin: 0; padding: 0; background: #ebe8e1; overflow: hidden; }
   .stage { position: relative; margin: 0 auto; }
-  .page { width: 794px; height: 1123px; transform-origin: top left; position: absolute; top: 0; left: 0; }
+  .page { position: absolute; top: 0; left: 0; transform-origin: top left; }
 
-  /* Base poster grid — overridden per template */
+  /* ===== Poster base. Sizes are in "u": 1u = 1px on an A4 page; scales with the format. ===== */
   .poster {
-    box-sizing: border-box;
-    width: 794px; height: 1123px;
-    background: var(--bg);
-    color: var(--fg);
-    box-shadow: 0 6px 24px rgba(0,0,0,0.18);
-    padding: 56px;
-    position: relative;
-    overflow: hidden;
-    transition: background-color .15s ease, color .15s ease, border-color .15s ease;
-    display: grid;
-    grid-template-columns: 1fr;
-    grid-template-areas:
-      "brand"
-      "alert"
-      "hero"
-      "head"
-      "meta"
-      "desc"
-      "cta"
-      "warn";
-    /* Poster composition: the title band absorbs spare height so short content still fills the page */
-    grid-template-rows: auto auto auto 1fr auto auto auto auto;
-    gap: 28px;
-    border-top: 0 solid var(--accent);
+    --u: 1px; --title-scale: 1; --pad: 40px;
+    --bg: #fbfaf7; --fg: #141414; --accent: #141414; --cta-bg: var(--fg); --cta-fg: var(--bg);
+    --display: "Inter", Arial, sans-serif; --text: "Inter", Arial, sans-serif;
+    position: relative; box-sizing: border-box; overflow: hidden;
+    background: var(--bg); color: var(--fg); font-family: var(--text);
+    box-shadow: 0 8px 30px rgba(0,0,0,.18);
   }
-
-  .brand-bar { grid-area: brand; display: flex; align-items: center; gap: 12px;
-    border-bottom: 4px solid var(--accent); padding-bottom: 10px; margin-bottom: 6px; }
-  .brand-bar img.logo { height: 40px; width: auto; object-fit: contain; }
-  .org-name { font-weight: 700; }
-
-  .alert-banner { grid-area: alert; display:none; background: #d4351c; color:#fff;
-    padding: 12px 16px; border-radius: 8px; font-weight: 700; letter-spacing: .3px; }
-  .hero { grid-area: hero; width:100%; height: 340px; border-radius: 10px; object-fit: cover; display:none; }
-  .header { grid-area: head; align-self: center; }
-  .title { font-size: 64px; line-height: 1.05; margin: 0 0 8px 0; font-weight: 800; letter-spacing: -0.4px; }
-  .subtitle { font-size: 22px; color: var(--muted); margin: 0 0 6px 0; }
-  .meta-grid { grid-area: meta; display:grid; grid-template-columns: repeat(3, 1fr); gap: 12px; align-items: start; }
-  .meta-item { background: #f1f4f8; padding: 14px 16px; border-radius: 10px; font-size: 20px; font-weight: 600; overflow-wrap: anywhere; }
-  .meta-item strong { display:block; font-size: 13px; font-weight: 700; color:#3b3b3b; text-transform: uppercase; margin-bottom:4px; letter-spacing:.4px; }
-  .desc { grid-area: desc; font-size: 22px; line-height: 1.5; margin: 0; white-space: pre-line; }
-  .cta { grid-area: cta; display: none; align-items:center; gap:10px; background: var(--accent); color:#fff;
-    padding: 16px 24px; border-radius: 10px; font-size: 22px; font-weight: 700; text-decoration: none; border: 2px solid var(--accent); width: max-content; max-width: 100%; box-sizing: border-box; }
-  .cta:hover { opacity:.95; }
-  .contrast-warning { grid-area: warn; color: var(--warn); font-size: 14px; display:none; }
-
-  /* ===== Template: event (default/minimal) ===== */
-  .template--event .poster {
-    grid-template-areas:
-      "brand"
-      "hero"
-      "head"
-      "meta"
-      "desc"
-      "cta"
-      "warn";
-    grid-template-rows: auto auto 1fr auto auto auto auto;
+  .content {
+    position: absolute; inset: var(--pad);
+    display: grid; grid-template-columns: 1fr;
+    grid-template-areas: "brand" "alert" "hero" "head" "meta" "desc" "cta";
+    grid-template-rows: auto auto auto 1fr auto auto auto;
+    row-gap: calc(var(--u) * 26);
   }
-  .template--event .title { font-size: 72px; }
+  .brand-bar { grid-area: brand; display: flex; align-items: center; gap: calc(var(--u) * 14);
+    font: 600 calc(var(--u) * 14)/1.2 var(--text); letter-spacing: .12em; text-transform: uppercase; }
+  .brand-bar img.logo { height: calc(var(--u) * 46); width: auto; object-fit: contain; }
+  .alert-banner { grid-area: alert; display: none; justify-self: start; background: var(--fg); color: var(--bg);
+    padding: calc(var(--u) * 10) calc(var(--u) * 16); font: 700 calc(var(--u) * 16)/1.2 var(--text); letter-spacing: .06em; text-transform: uppercase; }
+  .hero { grid-area: hero; width: 100%; height: calc(var(--u) * 360); object-fit: cover; display: none; }
+  .header { grid-area: head; align-self: end; min-width: 0; }
+  .title { margin: 0; font: 800 calc(var(--u) * 84 * var(--title-scale))/0.98 var(--display); letter-spacing: -0.035em;
+    overflow-wrap: normal; hyphens: manual; }
+  .subtitle { margin: calc(var(--u) * 16) 0 0; font: 500 calc(var(--u) * 24)/1.3 var(--text); }
+  .meta-grid { grid-area: meta; display: grid; grid-template-columns: repeat(3, 1fr); gap: calc(var(--u) * 20);
+    padding-top: calc(var(--u) * 18); border-top: calc(var(--u) * 2) solid var(--fg); }
+  .meta-item { font: 600 calc(var(--u) * 21)/1.3 var(--text); overflow-wrap: anywhere; }
+  .meta-item strong { display: block; margin-bottom: calc(var(--u) * 6); font: 600 calc(var(--u) * 12)/1.2 var(--text);
+    letter-spacing: .16em; text-transform: uppercase; }
+  .desc { grid-area: desc; margin: 0; max-width: 34em; font: 400 calc(var(--u) * 21)/1.5 var(--text); white-space: pre-line; }
+  .cta { grid-area: cta; justify-self: start; display: none; align-items: center; gap: calc(var(--u) * 10);
+    background: var(--cta-bg); color: var(--cta-fg); text-decoration: none;
+    padding: calc(var(--u) * 16) calc(var(--u) * 28); font: 700 calc(var(--u) * 20)/1.1 var(--text); letter-spacing: .02em; }
+  .cta .arrow { font-weight: 400; }
+  .contrast-warning { position: absolute; left: 0; right: 0; bottom: 0; display: none; background: #fff3cd; color: #5c4400;
+    font: 500 12px/1.3 Inter, sans-serif; padding: 6px 10px; }
+  .poster.align-center .content { justify-items: center; text-align: center; }
+  .poster.align-center .meta-grid { justify-items: center; width: 100%; }
+  .poster.align-center .desc { justify-self: center; }
 
-  /* ===== Template: workshop (modern) ===== */
-  .template--workshop .poster {
-    grid-template-areas:
-      "brand"
-      "hero"
-      "head"
-      "desc"
-      "meta"
-      "cta"
-      "warn";
-    grid-template-rows: auto auto 1fr auto auto auto auto;
-  }
-  .template--workshop .hero { height: 380px; }
-  .template--workshop .desc { font-size: 23px; }
+  /* ===== Minimal: Swiss, typographic ===== */
+  .template--event { --bg: #fbfaf7; --fg: #141414; --accent: #141414; }
 
-  /* ===== Template: recruitment (corporate) ===== */
-  .template--recruitment .poster {
-    grid-template-columns: 2fr 1fr;
-    grid-template-areas:
-      "brand brand"
-      "head  meta"
-      "hero  meta"
-      "desc  meta"
-      "cta   meta"
-      "warn  meta";
-    grid-template-rows: auto auto auto 1fr auto auto;
-    align-items: start;
-  }
-  .template--recruitment .header { align-self: start; }
-  .template--recruitment .cta { align-self: end; }
-  .template--recruitment .meta-grid { display: grid; grid-template-columns: 1fr; grid-auto-rows: min-content; gap: 12px; }
-  .template--recruitment .cta { width: 100%; justify-content: center; }
+  /* ===== Editorial (modern): Cormorant Garamond, centred, warm paper ===== */
+  .template--workshop { --bg: #f4efe6; --fg: #1d1b18; --accent: #7a4e24;
+    --display: "Cormorant Garamond", Garamond, serif; --text: "Inter", Arial, sans-serif; }
+  .template--workshop .content { justify-items: center; text-align: center; grid-template-rows: auto auto auto 1fr auto auto auto; }
+  .template--workshop .header { align-self: center; }
+  .template--workshop .brand-bar { color: var(--accent); }
+  .template--workshop .title { font-weight: 600; font-size: calc(var(--u) * 104 * var(--title-scale)); line-height: .92; letter-spacing: -0.01em; }
+  .template--workshop .subtitle { font: italic 500 calc(var(--u) * 30)/1.25 var(--display); }
+  .template--workshop .meta-grid { width: 100%; border-top: calc(var(--u) * 1) solid var(--fg); border-bottom: calc(var(--u) * 1) solid var(--fg);
+    padding: calc(var(--u) * 18) 0; justify-items: center; }
+  .template--workshop .meta-item strong { color: var(--accent); }
+  .template--workshop .desc { justify-self: center; font: 500 calc(var(--u) * 26)/1.4 var(--display); }
+  .template--workshop .cta { justify-self: center; --cta-bg: var(--accent); --cta-fg: #ffffff; border-radius: 999px; }
 
-  /* ===== Template: alert (vibrant) ===== */
-  .template--alert .poster {
-    grid-template-areas:
-      "brand"
-      "alert"
-      "head"
-      "meta"
-      "desc"
-      "cta"
-      "warn";
-    grid-template-rows: auto auto 1fr auto auto auto auto;
-  }
-  .template--alert .brand-bar { border-bottom-color: #d4351c; }
-  .template--alert .title { background:#d4351c; color:#fff; display:inline-block; padding:4px 10px; border-radius:6px; }
-  
-  /* ===== Template: government ===== */
-  .template--government .poster {
-    border-top-width: 12px;
-    grid-template-columns: 200px 1fr;
-    grid-template-areas:
-      "brand head"
-      "brand hero"
-      "brand meta"
-      "brand desc"
-      "brand cta"
-      "brand warn";
-    grid-template-rows: auto auto auto 1fr auto auto;
-    column-gap: 28px;
-  }
+  /* ===== Bold (vibrant): full colour field, condensed display ===== */
+  .template--alert { --bg: #d7261e; --fg: #ffffff; --accent: #ffd23f; --cta-bg: var(--accent); --cta-fg: #141414;
+    --display: "Anton", Impact, sans-serif; }
+  .template--alert .header { align-self: center; }
+  .template--alert .title { font-weight: 400; font-size: calc(var(--u) * 150 * var(--title-scale)); line-height: .9;
+    letter-spacing: 0; text-transform: uppercase; }
+  .template--alert .subtitle { font-weight: 700; font-size: calc(var(--u) * 28); }
+  .template--alert .meta-grid { border-top-width: calc(var(--u) * 4); }
+  .template--alert .meta-item { font-size: calc(var(--u) * 23); font-weight: 700; }
+  .template--alert .alert-banner { background: #141414; color: #ffffff; }
+
+  /* ===== Corporate: two columns, full-height colour panel ===== */
+  .template--recruitment { --bg: #ffffff; --fg: #13213c; --accent: #13213c; --cta-bg: var(--accent); --cta-fg: #ffffff; }
+  .template--recruitment .content { grid-template-columns: 1fr calc(var(--u) * 230); column-gap: calc(var(--u) * 40);
+    grid-template-areas: "brand meta" "alert meta" "hero meta" "head meta" "desc meta" "cta meta";
+    grid-template-rows: auto auto auto 1fr auto auto; }
+  .template--recruitment .title { font-weight: 700; font-size: calc(var(--u) * 70 * var(--title-scale)); letter-spacing: -0.025em; }
+  .template--recruitment .header { align-self: center; }
+  .template--recruitment .meta-grid { grid-template-columns: 1fr; align-content: end; gap: calc(var(--u) * 26);
+    background: var(--accent); color: #ffffff; border: 0;
+    margin: calc(var(--pad) * -1) calc(var(--pad) * -1) calc(var(--pad) * -1) 0;
+    padding: var(--pad) calc(var(--u) * 30) var(--pad) calc(var(--u) * 30); }
+  .template--recruitment .meta-item { font-size: calc(var(--u) * 20); }
+  .template--recruitment .cta { border-radius: calc(var(--u) * 4); }
+
+  /* ===== Public notice (government): plain, high-clarity, black masthead ===== */
+  .template--government { --bg: #ffffff; --fg: #0b0c0c; --accent: #1d70b8; --cta-bg: #00703c; --cta-fg: #ffffff;
+    --display: Arial, "Helvetica Neue", Helvetica, sans-serif; --text: Arial, "Helvetica Neue", Helvetica, sans-serif; }
+  .template--government .content { grid-template-rows: auto auto auto auto auto 1fr auto; }
+  .template--government .brand-bar { margin: calc(var(--pad) * -1) calc(var(--pad) * -1) 0; padding: calc(var(--u) * 24) var(--pad);
+    background: #0b0c0c; color: #ffffff; border-bottom: calc(var(--u) * 10) solid var(--accent); font-size: calc(var(--u) * 20);
+    letter-spacing: 0; text-transform: none; font-weight: 700; }
   .template--government .header { align-self: start; }
-  .template--government .brand-bar {
-    flex-direction: column; align-items: flex-start; gap: 16px;
-    border-bottom-width: 0; border-right: 6px solid var(--accent); padding-right: 16px;
-  }
-  .template--government .meta-item strong { text-transform: uppercase; letter-spacing: .7px; font-weight: 800; }
-  .template--government .cta { border-width: 3px; }
+  .template--government .title { font-weight: 700; font-size: calc(var(--u) * 66 * var(--title-scale)); letter-spacing: -0.01em; line-height: 1.05; }
+  .template--government .meta-grid { grid-template-columns: 1fr; border-top: 0; padding: 0 0 0 calc(var(--u) * 20);
+    border-left: calc(var(--u) * 8) solid var(--accent); gap: calc(var(--u) * 14); }
+  .template--government .meta-item { display: grid; grid-template-columns: calc(var(--u) * 130) 1fr; align-items: baseline; }
+  .template--government .meta-item strong { margin: 0; letter-spacing: .04em; }
+  .template--government .cta { box-shadow: 0 calc(var(--u) * 3) 0 #002d18; }
 
-  /* =====TEMPLATE: dark_mode ===== */
-  .template--dark .poster {
-    background: #000000;
-    color: #ffffff;
-    border-top-width: 6px;
-    border-top-color: #444;
-  }
-  .template--dark .brand-bar { border-bottom-color: #444; }
-  .template--dark .meta-item { background: #222; color: #eee; }
-  .template--dark .meta-item strong { color: #c8c8c8; }
-  .template--dark .subtitle { color: #aaa; }
-  .template--dark .cta {
-    background: #ffffff;
-    color: #000000;
-    border-color: #ffffff;
-  }
+  /* ===== Dark ===== */
+  .template--dark { --bg: #0f1012; --fg: #f2f2f2; --accent: #7cf2c4; --cta-bg: var(--accent); --cta-fg: #0f1012;
+    --display: "Space Grotesk", Inter, sans-serif; }
+  .template--dark .title { font-weight: 700; font-size: calc(var(--u) * 92 * var(--title-scale)); letter-spacing: -0.03em; }
+  .template--dark .meta-grid { border-top: calc(var(--u) * 1) solid #3a3d42; }
+  .template--dark .meta-item strong { color: var(--accent); }
+  .template--dark .brand-bar { color: var(--accent); }
+  .template--dark .cta { border-radius: 999px; }
 
+  /* ===== Typeface overrides chosen in conversation ===== */
+  .poster.font-serif { --display: "Cormorant Garamond", Garamond, serif; }
+  .poster.font-serif .title { font-weight: 600; letter-spacing: -0.01em; }
+  .poster.font-sans { --display: "Inter", Arial, sans-serif; }
+  .poster.font-sans .title { font-weight: 800; text-transform: none; }
+  .poster.font-display { --display: "Anton", Impact, sans-serif; }
+  .poster.font-display .title { font-weight: 400; text-transform: uppercase; letter-spacing: 0; }
+
+  /* ===== Print guides (preview only: they sit outside #poster, so exports never include them) ===== */
+  .guides { position: absolute; inset: 0; pointer-events: none; }
+  .guides .trim { position: absolute; border: 1px dashed rgba(220, 0, 120, .8); }
+  .guides .safe { position: absolute; border: 1px dotted rgba(0, 140, 220, .9); }
   </style>
-
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
   <script src="/static/poster.js" defer></script>
 </head>
-
 <body>
   <div class="stage" id="stage"><div class="page" id="page">
-    <div id="poster" class="poster template--event" role="document" aria-label="Generated poster">
-
-      <div class="brand-bar">
-        <img id="logo" class="logo" alt="Organisation logo" src="" style="display:none"/>
-        <div id="orgName" class="org-name" aria-label="Organisation name"></div>
+    <div id="poster" class="poster template--event" role="document" aria-label="Poster">
+      <div class="content">
+        <div class="brand-bar">
+          <img id="logo" class="logo" alt="Organisation logo" src="" style="display:none"/>
+          <div id="orgName" class="org-name"></div>
+        </div>
+        <div class="alert-banner" id="alertBanner"></div>
+        <img id="hero" class="hero" alt="" src="" style="display:none"/>
+        <header class="header">
+          <h1 id="title" class="title">Your event</h1>
+          <p id="subtitle" class="subtitle"></p>
+        </header>
+        <section class="meta-grid" aria-label="Event details">
+          <div class="meta-item"><strong>Date</strong><span id="metaDate">To be confirmed</span></div>
+          <div class="meta-item"><strong>Time</strong><span id="metaTime">To be confirmed</span></div>
+          <div class="meta-item"><strong>Venue</strong><span id="metaLocation">To be confirmed</span></div>
+        </section>
+        <p class="desc" id="desc"></p>
+        <a id="cta" class="cta" href="#" style="display:none"><span id="ctaText">Book now</span><span class="arrow" aria-hidden="true">→</span></a>
       </div>
-
-      <div class="alert-banner" id="alertBanner"></div>
-
-      <img id="hero" class="hero" alt="" src="" style="display:none"/>
-
-      <header class="header">
-        <h1 id="title" class="title">Event Title</h1>
-        <p id="subtitle" class="subtitle">Organisation / Call to action</p>
-      </header>
-
-      <section class="meta-grid" aria-label="Event details">
-        <div class="meta-item"><strong>Date</strong><span id="metaDate">—</span></div>
-        <div class="meta-item"><strong>Time</strong><span id="metaTime">—</span></div>
-        <div class="meta-item"><strong>Location</strong><span id="metaLocation">—</span></div>
-      </section>
-
-      <section class="desc" id="desc">Event description goes here.</section>
-
-      <a id="cta" class="cta" href="#" role="button" aria-label="Call to action" style="display:none">
-        <span id="ctaText">Register</span>
-      </a>
-
-      <div id="contrastMsg" class="contrast-warning" role="alert" aria-live="polite">
-        Low contrast detected. Adjusted text color for accessibility (WCAG AA).
-      </div>
-
+      <div id="contrastMsg" class="contrast-warning" role="alert">Some colours were adjusted to meet WCAG AA contrast.</div>
     </div>
+    <div class="guides" id="guides"><div class="trim" id="guideTrim"></div><div class="safe" id="guideSafe"></div></div>
   </div></div>
 </body>
 </html>

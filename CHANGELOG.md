@@ -4,12 +4,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 ### Added
+- `POST /chat` conversation engine (`app/assistant.py`, [ADR-002](docs/adr/002-conversation-engine.md)): one grounded, validated turn per message, with relative dates, corrections, removals, and content and style in the same message.
+- Document settings: page format (A6–A1, DL, square, roller banner, 3×1 m banner, custom), orientation, bleed, safe margin, export DPI and print guides. All of them persist in the browser.
+- Print PDF export: trim plus bleed, crop marks and a slug line at 300 dpi (raster, interim until M3).
+- `tests/eval/`: 20 multi-turn conversation scenarios run against real models.
+- `tests/e2e/fake_llm.py` speaks the `/chat` protocol, and CI runs the FYP browser test cases against it.
+- Renderer checks for other formats (A6 landscape, DL, roller banner) and long-content stress (no overflow).
 - `docs/EVOLUTION_PLAN.md` (audit, research and plan), a milestone `docs/ROADMAP.md`, `docs/PROGRESS.md` and this changelog.
 - LLM provider router: Groq, Cloudflare Workers AI, OpenRouter and Ollama (open-weight, tried first), then Gemini, then a custom provider. Models are skipped for a cooldown after a 429 ([ADR-001](docs/adr/001-llm-provider-router.md)).
 - Per-client and global daily request budgets on `/generate`.
 - `/health` lists the provider chain and the deployed commit (`version`).
 - `tests/e2e/check_renderer.py` and a CI `renderer` job (WCAG contrast on every text pair, no clipping, export size).
 ### Changed
+- The interface was redesigned: a calm editorial layout set in Cormorant Garamond and Inter, a single accent colour, and suggestion chips.
+- All six poster designs were rebuilt (Minimal, Editorial, Bold, Corporate, Public notice, Dark). They have real typographic hierarchy, a tagline, formatted dates and times, and typography that scales with the page size.
+- The router uses `qwen/qwen3.8-27b` on Groq (`qwen3-32b` was retired). A 404 benches a model for an hour, and a 401/403 benches the whole provider.
 - The poster is a fixed A4 page scaled to fit the preview. PNG export is 2382×3369 px (about 288 DPI).
 - Layout composition fills the page instead of stretching rows.
 ### Fixed

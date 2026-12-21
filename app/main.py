@@ -21,6 +21,8 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+import assistant
+
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("poster")
 
@@ -114,7 +116,7 @@ def get_llm():
 PROVIDER_PRESETS: Dict[str, dict] = {
     # Open-weight models (Apache-2.0) on free hosted inference
     "groq": {"endpoint": "https://api.groq.com/openai/v1",
-             "models": "openai/gpt-oss-20b,qwen/qwen3-32b,openai/gpt-oss-120b", "json_mode": True},
+             "models": "openai/gpt-oss-20b,qwen/qwen3.8-27b,openai/gpt-oss-120b", "json_mode": True},
     "cloudflare": {"endpoint": "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1",
                    "models": "@cf/openai/gpt-oss-20b,@cf/qwen/qwen3-30b-a3b-fp8", "json_mode": False},
     "openrouter": {"endpoint": "https://openrouter.ai/api/v1",
@@ -361,6 +363,11 @@ def call_llm(providers: List[Provider], system_prompt: str, user_text: str, max_
                 log.warning("%s/%s failed (%s %s)", p.name, model, e.status_code, msg[:200])
                 if e.status_code == 429:
                     _cooldown_until[(p.name, model)] = time.time() + COOLDOWN_SECONDS
+                elif e.status_code == 404:  # model retired or not available on this key: stop asking for an hour
+                    _cooldown_until[(p.name, model)] = time.time() + 3600
+                elif e.status_code in (401, 403):  # bad or revoked key: bench every model of this provider
+                    for m in p.models:
+                        _cooldown_until[(p.name, m)] = time.time() + 3600
                 if (e.status_code in RETRYABLE_STATUS or e.status_code == 404
                         or (e.status_code in (400, 422) and "json" in msg.lower())):
                     continue  # model-specific: overloaded, quota, unknown model, or failed JSON mode
@@ -492,6 +499,48 @@ def generate(req: GenerateRequest, request: Request):
         result["template_suggestion"] = prev_template
 
     return result
+
+
+# /chat: the conversation engine (assistant.py). One LLM call per user turn; the server
+# validates, grounds and merges the change set and writes the reply. /generate above is kept
+# for API compatibility with the FYP (Appendix B tests).
+
+class ChatRequest(BaseModel):
+    message: str = Field(max_length=2000)
+    poster: Optional[dict] = None
+    last_assistant: Optional[str] = Field(default="", max_length=2000)
+
+
+def london_today():
+    try:
+        from zoneinfo import ZoneInfo
+        return __import__("datetime").datetime.now(ZoneInfo("Europe/London")).date()
+    except Exception:  # no tz database available
+        return __import__("datetime").date.today()
+
+
+@app.post("/chat")
+def chat(req: ChatRequest, request: Request):
+    providers = get_providers()
+    if not providers:
+        raise HTTPException(503, "LLM not configured")
+    if req.poster and len(json.dumps(req.poster)) > 20000:
+        raise HTTPException(413, "Poster state too large")
+    limited = check_rate_limit(request)
+    if limited:
+        return JSONResponse(status_code=429, content={"error": "rate_limited", "detail": limited})
+    try:
+        return assistant.run_turn(lambda system, user: call_llm(providers, system, user, 1200),
+                                  req.message, req.poster, req.last_assistant or "", london_today())
+    except LLMError as e:
+        if e.status_code == 429:
+            return JSONResponse(status_code=429, content={
+                "error": "rate_limited", "detail": "The free AI quota is busy. Please wait a minute and try again."})
+        log.error("LLM request failed: %s", e)
+        raise HTTPException(502, "LLM request failed")
+    except ValueError:
+        log.exception("LLM returned invalid JSON")
+        raise HTTPException(502, "LLM returned invalid JSON")
 
 
 # Static files + pages

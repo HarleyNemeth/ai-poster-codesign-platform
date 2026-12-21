@@ -72,7 +72,7 @@ def test_health(client, monkeypatch):
 
 def test_pages_served(client):
     assert client.get("/").status_code == 200
-    assert "AI Poster Co-Designer" in client.get("/").text
+    assert "Poster <em>Co‑Designer</em>" in client.get("/").text
     assert client.get("/poster.html").status_code == 200
     assert client.get("/static/poster.js").status_code == 200
     assert client.get("/static/chat.js").status_code == 200
@@ -397,3 +397,5 @@ def test_provider_auth_error_skips_to_next_provider(client, monkeypatch):
     monkeypatch.setattr(main, "get_llm", lambda: FakeLLM({"template_suggestion": "modern"}))
     assert gen(client, "meetup").json()["template_suggestion"] == "modern"
     assert calls == [("groq", "m1")]  # rest of the failing provider skipped
+    assert gen(client, "meetup").json()["template_suggestion"] == "modern"
+    assert calls == [("groq", "m1")]  # a rejected key benches the whole provider on later requests too

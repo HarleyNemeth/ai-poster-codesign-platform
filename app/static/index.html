@@ -3,44 +3,92 @@
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
-  <title>AI Poster Co-Designer: accessible event posters</title>
-  <meta name="description" content="Describe your event in plain English and get an accessible (WCAG 2.2 AA) poster designed with AI."/>
+  <title>Poster Co‑Designer: AI-assisted, print-ready, accessible</title>
+  <meta name="description" content="Describe your event in plain English and co-design an accessible, print-ready poster with AI. Every element stays editable."/>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Inter:wght@400;500;600&display=swap"/>
   <link rel="stylesheet" href="/static/chat.css"/>
   <script src="/static/chat.js" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#msgInput">Skip to chat input</a>
 
-  <header class="site-header">
-    <h1>AI Poster Co-Designer</h1>
-    <p>Describe your event in plain English. I'll pick an accessible design, collect the details and build your poster.</p>
+  <header class="topbar">
+    <div class="brand">
+      <span class="wordmark">Poster <em>Co‑Designer</em></span>
+      <span class="tag">AI-assisted · accessible · print-ready</span>
+    </div>
+    <nav class="topnav" aria-label="Project">
+      <button id="btnNew" type="button" class="btn btn--ghost">New poster</button>
+      <a class="link" href="https://github.com/HarleyNemeth/ai-poster-codesign-platform" rel="noopener">About the project</a>
+    </nav>
   </header>
 
-  <main class="layout">
-    <section class="chat" aria-labelledby="chatHeading">
-      <h2 id="chatHeading" class="visually-hidden">Chat</h2>
+  <main class="workspace">
+    <section class="panel chat" aria-labelledby="chatHeading">
+      <h1 id="chatHeading" class="panel-title">Conversation</h1>
       <ol id="chatLog" class="chat-log" aria-live="polite" aria-relevant="additions"></ol>
-
+      <div id="chips" class="chips" aria-label="Suggestions"></div>
       <p id="statusText" class="status" role="status" aria-live="polite"></p>
-
-      <form id="chatForm" class="chat-form" autocomplete="off">
+      <form id="chatForm" class="composer" autocomplete="off">
         <label for="msgInput" class="visually-hidden">Message</label>
-        <textarea id="msgInput" rows="2" placeholder="e.g. A charity bake sale at the community centre…" required></textarea>
-        <button id="btnSend" type="submit">Send</button>
+        <textarea id="msgInput" rows="2" placeholder="Describe your event, or ask for a change…" required></textarea>
+        <button id="btnSend" type="submit" class="btn btn--solid" aria-label="Send message">Send</button>
       </form>
     </section>
 
-    <section class="preview" aria-labelledby="previewHeading">
-      <div class="preview-head">
-        <h2 id="previewHeading">Poster preview</h2>
-        <button id="btnDownload" type="button">Download PNG</button>
+    <section class="panel stage" aria-labelledby="previewHeading">
+      <div class="stage-head">
+        <h2 id="previewHeading" class="panel-title">Poster</h2>
+        <div class="actions">
+          <button id="btnDownload" type="button" class="btn btn--ghost">PNG</button>
+          <button id="btnPdf" type="button" class="btn btn--solid">Print PDF</button>
+        </div>
       </div>
+
+      <form id="docSettings" class="doc-settings" aria-label="Document settings">
+        <label>Format
+          <select id="fmtSelect">
+            <option value="A6">A6 · 105 × 148</option>
+            <option value="A5">A5 · 148 × 210</option>
+            <option value="A4" selected>A4 · 210 × 297</option>
+            <option value="A3">A3 · 297 × 420</option>
+            <option value="A2">A2 · 420 × 594</option>
+            <option value="A1">A1 · 594 × 841</option>
+            <option value="DL">DL flyer · 99 × 210</option>
+            <option value="SQ">Square · 200 × 200</option>
+            <option value="RB">Roller banner · 850 × 2000</option>
+            <option value="BN">Banner · 3000 × 1000</option>
+            <option value="custom">Custom size…</option>
+          </select>
+        </label>
+        <span id="customSize" class="custom" hidden>
+          <label>W <input id="customW" type="number" min="50" max="5000" step="1" value="210"/></label>
+          <label>H <input id="customH" type="number" min="50" max="5000" step="1" value="297"/></label>
+          <span class="unit">mm</span>
+        </span>
+        <label>Orientation
+          <select id="orientSelect"><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select>
+        </label>
+        <details class="print-opts">
+          <summary>Print settings</summary>
+          <div class="print-opts__body">
+        <label>Bleed <input id="bleedInput" type="number" min="0" max="10" step="0.5" value="3"/> <span class="unit">mm</span></label>
+        <label>Safe margin <input id="safeInput" type="number" min="0" max="50" step="1" value="5"/> <span class="unit">mm</span></label>
+        <label>Export <select id="dpiSelect"><option value="150">150 dpi</option><option value="300" selected>300 dpi</option></select></label>
+        <label class="toggle"><input id="guidesToggle" type="checkbox" checked/> Print guides</label>
+          </div>
+        </details>
+      </form>
+
       <iframe id="posterFrame" src="/poster.html" title="Poster preview"></iframe>
+      <p id="exportNote" class="note"></p>
     </section>
   </main>
 
-  <footer class="site-footer">
-    <p>Prototype from a BSc Computer Science final-year project. Conversations are not stored; refreshing the page starts over.</p>
+  <footer class="footer">
+    <p>An evolution of a BSc Computer Science dissertation on accessible conversational co-design. Your poster is kept only in this browser.</p>
   </footer>
 </body>
 </html>

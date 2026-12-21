@@ -36,13 +36,21 @@ jobs:
         run: |
           pip install -r app/requirements.txt playwright==1.66.1
           python -m playwright install --with-deps chromium
-      - name: Start app
+      - name: Start app (with the deterministic stub LLM)
         working-directory: app
+        env:
+          LLM_PROVIDER_ORDER: custom
+          LLM_API_KEY: stub
+          LLM_ENDPOINT: http://127.0.0.1:8766/v1
+          RATE_LIMIT_PER_MINUTE: "1000"
         run: |
+          (cd ../tests/e2e && nohup uvicorn fake_llm:app --port 8766 > ../../fake_llm.log 2>&1 &)
           nohup uvicorn main:app --port 8765 > ../uvicorn.log 2>&1 &
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8765/health && break; sleep 1; done
       - name: Check renderer
         run: python tests/e2e/check_renderer.py http://127.0.0.1:8765 renderer-out
+      - name: Browser E2E (FYP test cases on the co-design flow)
+        run: python tests/e2e/run_e2e.py http://127.0.0.1:8765 renderer-out stub
       - uses: actions/upload-artifact@v4
         if: always()
         with:

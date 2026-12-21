@@ -34,20 +34,23 @@ This is the working checklist for [`EVOLUTION_PLAN.md`](EVOLUTION_PLAN.md), appr
 
 ## M1: Foundations
 - [ ] Monorepo layout (`apps/web`, `apps/api`, `packages/schema`)
-- [ ] ADR-002: Design Document schema; ADR-003: print pipeline (ADR-001, the LLM provider router, was written in M0)
+- [x] ADR-002: conversation engine (single grounded turn)
+- [ ] ADR-003: Design Document schema; ADR-004: print pipeline
 - [ ] Design Document JSON Schema v1, with generated Pydantic and TS types
 - [ ] Tooling: ruff, mypy, TS strict mode, pre-commit, licence allow-list check
-- [ ] LLM router (quotas, circuit breaker) and eval harness
+- [x] LLM router (quotas, cooldowns, auth/retired-model benching) and conversation eval harness (`tests/eval/`, 20 scenarios)
 - [ ] **Spike:** one real the design company menu, hand-built as a Design Document, rendered to SVG and a PDF with bleed, then test-printed
 
 ## M2: Menu co-design MVP
 - [ ] Menu layout recipes (A4/A3, 1–2 columns, sections, prices, dietary icons)
 - [ ] SVG editor: select, move, edit text, lock, undo/redo, layers panel
-- [ ] Chat produces typed, validated ops (fixes refine: TC-08, TC-09, TC-16)
+- [x] Refine fixed via validated content/style changes (TC-08, TC-09, TC-16 pass). The interim contract is ADR-002
+- [ ] Chat produces typed ops on Design Document element ids
 - [ ] Brand kit (OFL fonts, colours, logo)
 - [ ] Accessibility validator over all pairs and minimum sizes
 
 ## M3: Print-ready export → `v1.0-mvp`
+- [x] Interim print PDF (raster 300 dpi, bleed, crop marks)
 - [ ] ReportLab + pikepdf PDF: 3 mm bleed, crop marks, TrimBox/BleedBox, embedded fonts
 - [ ] Optional CMYK with ICC output intent (redistributable profile)
 - [ ] Preflight report (effective DPI, safe zone, overset text, fonts)
@@ -55,7 +58,8 @@ This is the working checklist for [`EVOLUTION_PLAN.md`](EVOLUTION_PLAN.md), appr
 - [ ] Meets the design company's published spec (PDF, 300 dpi, 3 mm bleed, cut marks), and a real print is accepted by the design company
 
 ## M4: Posters, flyers and banners
-- [ ] Size presets A5–A1, DL, business card, roller banner 850×2000 mm, 3×1 m, pavement sign, exhibition panel; large-format DPI rules
+- [x] User-adjustable page set-up: A6–A1, DL, square, roller banner 850×2000 mm, 3×1 m, custom; orientation, bleed, safe margin, DPI
+- [ ] Business card, pavement sign, exhibition panel presets; large-format DPI rules
 - [ ] "Resize to format", keeping hierarchy and brand
 
 ## M5: Reference image import

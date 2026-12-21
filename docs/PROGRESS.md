@@ -2,6 +2,30 @@
 
 Newest entries first. Each entry gives the date, the milestone, what changed and why, and the evidence (tests, screenshots, live checks).
 
+## 2026-12-21: Conversation engine, redesign and document settings (M1/M2 bridge)
+- **Why:** live probing of `v0.1-prototype` found logic errors in the phased conversation:
+  - a generic first line became the title;
+  - first-message details were dropped;
+  - style requests were ignored;
+  - "next Friday" was stored literally;
+  - fields couldn't be removed.
+
+  The user also asked for print settings that can be changed on the site (not only the design company's), a sleeker site and better templates.
+- **What:**
+  - The `/chat` single-turn engine, where the server validates and grounds everything ([ADR-002](adr/002-conversation-engine.md)).
+  - A new UI and six rebuilt designs.
+  - Page format, bleed, safe margin and DPI as user settings.
+  - Print PDF with crop marks.
+  - Text that shrinks to fit, so nothing clips.
+- **Evidence:**
+  - pytest: 59 passed.
+  - **Conversation eval against real models (Groq gpt-oss / Qwen): 58/58 checks** across 20 scenarios. The first run scored 56/58; the prompt was then fixed for generic titles and for removing the button.
+  - Stub browser E2E: 21/21, including TC-08, TC-09 and TC-16 (refine), which failed in v0.1. It now runs in CI.
+  - Renderer check: 6 templates × 2 viewports, plus 3 extra formats × 6 templates, plus a long-content stress test on A5. Contrast passes everywhere with no overflow. The default export is 2551×3578 px (A4 + 3 mm bleed at 300 dpi).
+- **Found along the way:**
+  - Groq retired `qwen/qwen3-32b`, so it was replaced with `qwen/qwen3.8-27b`.
+  - The local Cloudflare token is rejected (401), so the router now benches a provider on 401/403.
+
 ## 2026-12-21: M0 verified live → `v0.1-prototype` (commit f2f63f1)
 - **Live E2E (real open-weight models via Groq):** 16/19 pass, including TC-10, which is fixed by the router failover. The only failures are the known refine cases (TC-08, TC-09, TC-16), planned for M2.
 - **Live renderer check:** passes everything (6 templates × 2 viewports, empty states, a 2382×3369 export).

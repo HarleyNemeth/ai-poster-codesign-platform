@@ -14,7 +14,8 @@ TEMPLATES = ["government", "modern", "minimal", "vibrant", "corporate", "dark_mo
 DATA = {
     "event_title": "Nottingham Coding Club",
     "event_description": "A friendly evening of beginner-friendly Python projects. Bring a laptop; snacks provided.",
-    "date": "2027-03-14", "time": "18:00–20:30", "location": "Nottingham Central Library",
+    "date": "2027-03-14", "time": "18:00", "end_time": "20:30", "location": "Nottingham Central Library",
+    "tagline": "Learn to code in an evening",
     "organisation_name": "NTU Computing Society", "cta_url": "example.org/register", "call_to_action": "Book your place",
 }
 
@@ -42,12 +43,21 @@ AUDIT_JS = """
   const pr = poster.getBoundingClientRect();
   const overflow = [...poster.querySelectorAll('*')].filter(e => e.getClientRects().length &&
       (e.scrollWidth > e.clientWidth + 1) && getComputedStyle(e).overflow === 'visible' && e.tagName !== 'IMG').map(e => e.id || e.className);
-  return { pairs: out, rect: {x: pr.x, y: pr.y, w: pr.width, h: pr.height}, vw: innerWidth, vh: innerHeight,
+  const content = poster.querySelector('.content');
+  const cr = content ? content.getBoundingClientRect() : pr;
+  const spill = content ? [...content.children].filter(e => e.getClientRects().length && !e.matches('.meta-grid') && !(e.matches('.brand-bar') && poster.classList.contains('template--government'))).some(e => {
+      const r = e.getBoundingClientRect(); return r.bottom > cr.bottom + 2 || r.right > cr.right + 2; }) : false;
+  return { pairs: out, spill, rect: {x: pr.x, y: pr.y, w: pr.width, h: pr.height}, vw: innerWidth, vh: innerHeight,
            brandVisible: document.querySelector('.brand-bar').getClientRects().length > 0,
            alertVisible: document.getElementById('alertBanner').getClientRects().length > 0,
            overflow };
 }
 """
+
+
+def set_page(page, **settings):
+    page.evaluate("s => window.postMessage({type:'setPage', payload:s}, location.origin)", settings)
+    page.wait_for_timeout(300)
 
 
 def render(page, payload):
@@ -81,6 +91,43 @@ def main(base, out):
                 page.screenshot(path=str(out / f"{vp_name}-{t}.png"))
             page.close()
 
+        # Other formats: every template must still fit and pass contrast on small, wide and tall pages
+        page = browser.new_page(viewport={"width": 780, "height": 1000})
+        page.goto(f"{base}/poster.html")
+        page.wait_for_timeout(300)
+        for fmt in [dict(width_mm=148, height_mm=105), dict(width_mm=99, height_mm=210), dict(width_mm=850, height_mm=2000)]:
+            set_page(page, **fmt, bleed_mm=3, safe_mm=5)
+            for t in TEMPLATES:
+                render(page, {**DATA, "template": t})
+                a = page.evaluate(AUDIT_JS)
+                bad = [x for x in a["pairs"] if not x["pass"]]
+                label = f"{fmt['width_mm']}x{fmt['height_mm']}"
+                if a["spill"]:
+                    failures.append((label, t, "overflow"))
+                    print(f"[format ] {label} {t} content overflows the page")
+                if bad:
+                    failures.append((label, t))
+                    print(f"[format ] {label} {t} contrast FAIL {bad}")
+            page.screenshot(path=str(out / f"format-{fmt['width_mm']}x{fmt['height_mm']}.png"))
+            print(f"[format ] {fmt['width_mm']}x{fmt['height_mm']} mm: all templates checked")
+        page.close()
+
+        # Stress: very long title and description on a small page must shrink, not clip
+        page = browser.new_page(viewport={"width": 780, "height": 1000})
+        page.goto(f"{base}/poster.html")
+        page.wait_for_timeout(300)
+        set_page(page, width_mm=148, height_mm=210, bleed_mm=3, safe_mm=5)
+        long = {**DATA, "event_title": "The Annual Midlands Community Gardening and Allotment Celebration Weekend",
+                "event_description": " ".join(["Workshops, talks, seed swaps and family activities all weekend."] * 6)}
+        for t in TEMPLATES:
+            render(page, {**long, "template": t})
+            a = page.evaluate(AUDIT_JS)
+            if a["spill"]:
+                failures.append(("long-A5", t, "overflow"))
+            print(f"[stress ] A5 long content {t}: {'FAIL overflow' if a['spill'] else 'PASS'}")
+        page.screenshot(path=str(out / "stress-a5.png"))
+        page.close()
+
         # Empty states (R6): no org/logo -> no brand bar; vibrant without alert_text -> no placeholder banner
         page = browser.new_page(viewport={"width": 780, "height": 1000})
         page.goto(f"{base}/poster.html")
@@ -103,8 +150,10 @@ def main(base, out):
         if "d" in got:
             raw = base64.b64decode(got["d"].split(",", 1)[1])
             w, h = int.from_bytes(raw[16:20], "big"), int.from_bytes(raw[20:24], "big")
-            ok = (w, h) == (2382, 3369)
-            print(f"[export ] PNG {w}x{h} (~{round(w / 8.27)} DPI at A4) -> {'PASS' if ok else 'FAIL'}")
+            # default page: A4 trim + 3 mm bleed each side at 300 dpi
+            ew, eh = round(216 / 25.4 * 300), round(303 / 25.4 * 300)
+            ok = abs(w - ew) <= 3 and abs(h - eh) <= 3
+            print(f"[export ] PNG {w}x{h} (expected ~{ew}x{eh}: A4 + 3 mm bleed at 300 dpi) -> {'PASS' if ok else 'FAIL'}")
             if not ok:
                 failures.append(("export", f"{w}x{h}"))
             (out / "export.png").write_bytes(raw)
