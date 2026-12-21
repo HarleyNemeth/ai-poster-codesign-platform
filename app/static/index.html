@@ -4,7 +4,7 @@
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <title>Poster Co‑Designer: AI-assisted, print-ready, accessible</title>
-  <meta name="description" content="Describe your event in plain English and co-design an accessible, print-ready poster with AI. Every element stays editable."/>
+  <meta name="description" content="Co-design accessible, print-ready posters, flyers, banners and menus with AI. Every element stays editable, and reference images can be rebuilt as editable designs."/>
   <link rel="preconnect" href="https://fonts.googleapis.com"/>
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Inter:wght@400;500;600&display=swap"/>
@@ -20,7 +20,7 @@
       <span class="tag">AI-assisted · accessible · print-ready</span>
     </div>
     <nav class="topnav" aria-label="Project">
-      <button id="btnNew" type="button" class="btn btn--ghost">New poster</button>
+      <button id="btnNew" type="button" class="btn btn--ghost">New design</button>
       <a class="link" href="https://github.com/HarleyNemeth/ai-poster-codesign-platform" rel="noopener">About the project</a>
     </nav>
   </header>
@@ -31,17 +31,28 @@
       <ol id="chatLog" class="chat-log" aria-live="polite" aria-relevant="additions"></ol>
       <div id="chips" class="chips" aria-label="Suggestions"></div>
       <p id="statusText" class="status" role="status" aria-live="polite"></p>
+      <div id="selection" class="selection" hidden>
+        <span class="selection__dot" aria-hidden="true"></span>
+        <span>Selected: <strong id="selectionText"></strong></span>
+        <button id="selectionClear" type="button" class="selection__clear" aria-label="Clear selection">×</button>
+      </div>
       <form id="chatForm" class="composer" autocomplete="off">
+        <button id="btnAttach" type="button" class="icon-btn" aria-label="Upload a reference image or picture" title="Upload a reference image, background, picture or logo">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5 5 0 01-7.1-7.1l8.6-8.6a3.3 3.3 0 014.7 4.7l-8.6 8.6a1.7 1.7 0 01-2.4-2.4l7.9-7.9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <input id="fileInput" type="file" accept="image/*" hidden/>
         <label for="msgInput" class="visually-hidden">Message</label>
-        <textarea id="msgInput" rows="2" placeholder="Describe your event, or ask for a change…" required></textarea>
+        <textarea id="msgInput" rows="2" placeholder="Describe your event or menu, or ask for a change…" required></textarea>
         <button id="btnSend" type="submit" class="btn btn--solid" aria-label="Send message">Send</button>
       </form>
     </section>
 
     <section class="panel stage" aria-labelledby="previewHeading">
       <div class="stage-head">
-        <h2 id="previewHeading" class="panel-title">Poster</h2>
+        <h2 id="previewHeading" class="panel-title">Design</h2>
         <div class="actions">
+          <button id="btnUndo" type="button" class="icon-btn" aria-label="Undo" title="Undo (Ctrl+Z), or ask “undo that”">↶</button>
+          <button id="btnRedo" type="button" class="icon-btn" aria-label="Redo" title="Redo (Ctrl+Shift+Z)">↷</button>
           <button id="btnDownload" type="button" class="btn btn--ghost">PNG</button>
           <button id="btnPdf" type="button" class="btn btn--solid">Print PDF</button>
         </div>
@@ -82,13 +93,16 @@
         </details>
       </form>
 
-      <iframe id="posterFrame" src="/poster.html" title="Poster preview"></iframe>
+      <iframe id="posterFrame" src="/poster.html" title="Design preview: click to select, drag to move, double-click to edit text"></iframe>
+      <p class="hint">Click to select · drag to move · double-click to edit text · arrow keys nudge</p>
       <p id="exportNote" class="note"></p>
     </section>
   </main>
 
+  <div id="dropHint" class="drop-hint" hidden><p>Drop an image to rebuild it, or use it as a background, picture or logo</p></div>
+
   <footer class="footer">
-    <p>An evolution of a BSc Computer Science dissertation on accessible conversational co-design. Your poster is kept only in this browser.</p>
+    <p>An evolution of a BSc Computer Science dissertation on accessible conversational co-design. Your designs and images are kept only in this browser.</p>
   </footer>
 </body>
 </html>

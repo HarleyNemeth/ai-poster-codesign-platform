@@ -4,6 +4,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 ### Added
+- **Design catalogue** (`app/static/catalog.json`, [ADR-003](docs/adr/003-design-document-and-catalogue.md)): 16 presets (10 poster, 4 menu, plus the original ids as aliases), 12 layouts, 20 palettes, 20 type pairings over 25 OFL/Apache fonts. Layout, palette and fonts can each be switched on their own.
+- **AI-controlled design tools** (`app/design_ops.py`): place, move and nudge, align, size, colour/fill, font/weight/case/spacing, effects, rotate, opacity, layer order, hide and lock on any element; add badges, QR codes, shapes, lines, text and pictures; gradient and image backgrounds with blur and overlay. A "What can you do?" help reply and context-aware suggestion chips.
+- **Menus:** sections, items, prices with leaders, dietary tags and legend, currency; editing in words (update, move, rename, reorder, remove). Prices must appear in the user's text.
+- **Direct manipulation:** click to select (the selection is passed to the model), drag to move, double-click to edit text, arrow-key nudge, Delete; undo/redo through the buttons, Ctrl+Z or by asking.
+- **Reference-image import** (`app/static/importer.js`, `POST /import/analyse`, [ADR-004](docs/adr/004-reference-image-import.md)): rebuild as positioned, editable elements (browser OCR, inpainted background plate, object cut-outs, LLM role labelling from text only), or use as background, picture or logo. Upload via paperclip, drag-and-drop or paste. Images are kept in IndexedDB and never uploaded.
+- Tests: `tests/test_design_ops.py` (40 tests); `tests/e2e/check_designs.py` (every preset as poster and menu, on A4 and a 3×1 m banner, plus feature cases); `tests/e2e/run_codesign.py` (20 browser checks: layout by chat, select + "make this bigger", drag, undo/redo, inline edit, badge/QR/palette, help, menu, import rebuild and background, persistence, PDF); 19 new real-model eval scenarios (39 total). Both new browser suites run in CI.
 - `POST /chat` conversation engine (`app/assistant.py`, [ADR-002](docs/adr/002-conversation-engine.md)): one grounded, validated turn per message, with relative dates, corrections, removals, and content and style in the same message.
 - Document settings: page format (A6–A1, DL, square, roller banner, 3×1 m banner, custom), orientation, bleed, safe margin, export DPI and print guides. All of them persist in the browser.
 - Print PDF export: trim plus bleed, crop marks and a slug line at 300 dpi (raster, interim until M3).
@@ -16,12 +22,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - `/health` lists the provider chain and the deployed commit (`version`).
 - `tests/e2e/check_renderer.py` and a CI `renderer` job (WCAG contrast on every text pair, no clipping, export size).
 ### Changed
+- Renderer v2: token-based CSS, fonts loaded on demand, shrink-to-fit plus menu grow-to-fill, element placement with collision avoidance, and contrast enforced against the real backdrop (gradient, image or shape) with a halo fallback.
+- The title scale range is now 0.5–2.5. The `/chat` document size limit was raised to 60 000 characters. "New poster" is now "New design".
 - The interface was redesigned: a calm editorial layout set in Cormorant Garamond and Inter, a single accent colour, and suggestion chips.
 - All six poster designs were rebuilt (Minimal, Editorial, Bold, Corporate, Public notice, Dark). They have real typographic hierarchy, a tagline, formatted dates and times, and typography that scales with the page size.
 - The router uses `qwen/qwen3.8-27b` on Groq (`qwen3-32b` was retired). A 404 benches a model for an hour, and a 401/403 benches the whole provider.
 - The poster is a fixed A4 page scaled to fit the preview. PNG export is 2382×3369 px (about 288 DPI).
 - Layout composition fills the page instead of stretching rows.
 ### Fixed
+- Clicking the button link inside the editor no longer navigates the preview away.
 - R1: dark-mode meta labels were 1.26:1 contrast.
 - R2: the vibrant title was black on red.
 - R9: contrast is now enforced on every rendered text element.

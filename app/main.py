@@ -328,6 +328,11 @@ def normalize_text(s):
     return s.strip()
 
 
+# Output budget for a /chat turn. Groq counts max_tokens against its tokens-per-minute limit, so keep it lean:
+# a turn's JSON is usually < 300 tokens; a large menu in one message fits in ~1200.
+CHAT_MAX_TOKENS = int(os.getenv("CHAT_MAX_TOKENS") or "1400")
+
+
 def call_llm(providers: List[Provider], system_prompt: str, user_text: str, max_tokens: int):
     """Try each provider/model in order. Falls through on quota (429), overload or timeout.
     A model that returned 429 is skipped for COOLDOWN_SECONDS so later requests fail over fast."""
@@ -508,7 +513,13 @@ def generate(req: GenerateRequest, request: Request):
 class ChatRequest(BaseModel):
     message: str = Field(max_length=2000)
     poster: Optional[dict] = None
-    last_assistant: Optional[str] = Field(default="", max_length=2000)
+    last_assistant: Optional[str] = Field(default="", max_length=4000)
+    selected: Optional[str] = Field(default=None, max_length=40)
+    pending_import: bool = False
+    turn: int = Field(default=0, ge=0, le=100000)
+
+
+MAX_DOC_CHARS = 60000   # the design document without image data (images stay in the browser)
 
 
 def london_today():
@@ -524,14 +535,61 @@ def chat(req: ChatRequest, request: Request):
     providers = get_providers()
     if not providers:
         raise HTTPException(503, "LLM not configured")
-    if req.poster and len(json.dumps(req.poster)) > 20000:
+    if req.poster and len(json.dumps(req.poster)) > MAX_DOC_CHARS:
         raise HTTPException(413, "Poster state too large")
     limited = check_rate_limit(request)
     if limited:
         return JSONResponse(status_code=429, content={"error": "rate_limited", "detail": limited})
     try:
-        return assistant.run_turn(lambda system, user: call_llm(providers, system, user, 1200),
-                                  req.message, req.poster, req.last_assistant or "", london_today())
+        return assistant.run_turn(lambda system, user: call_llm(providers, system, user, CHAT_MAX_TOKENS),
+                                  req.message, req.poster, req.last_assistant or "", london_today(),
+                                  selected=req.selected, pending_import=req.pending_import, turn=req.turn)
+    except LLMError as e:
+        if e.status_code == 429:
+            return JSONResponse(status_code=429, content={
+                "error": "rate_limited", "detail": "The free AI quota is busy. Please wait a minute and try again."})
+        log.error("LLM request failed: %s", e)
+        raise HTTPException(502, "LLM request failed")
+    except ValueError:
+        log.exception("LLM returned invalid JSON")
+        raise HTTPException(502, "LLM returned invalid JSON")
+
+
+# /import/analyse: text blocks read from an uploaded image (OCR runs in the browser) -> an editable design.
+# The image itself never leaves the browser; only the text, its positions and sampled colours are sent.
+
+class ImportBlock(BaseModel):
+    text: str = Field(max_length=400)
+    x: float = 0
+    y: float = 0
+    w: float = 0
+    h: float = 0
+    size: float = 0
+    colour: Optional[str] = Field(default=None, max_length=7)
+    plate: Optional[str] = Field(default=None, max_length=7)
+    align: Optional[str] = Field(default=None, max_length=6)
+
+
+class ImportRequest(BaseModel):
+    blocks: List[ImportBlock] = Field(default_factory=list, max_length=80)
+    note: Optional[str] = Field(default="", max_length=300)
+    background: Optional[dict] = None
+    objects: Optional[List[dict]] = Field(default=None, max_length=12)
+    colours: Optional[Dict[str, str]] = None
+
+
+@app.post("/import/analyse")
+def import_analyse(req: ImportRequest, request: Request):
+    providers = get_providers()
+    if not providers:
+        raise HTTPException(503, "LLM not configured")
+    limited = check_rate_limit(request)
+    if limited:
+        return JSONResponse(status_code=429, content={"error": "rate_limited", "detail": limited})
+    try:
+        return assistant.run_import(lambda system, user: call_llm(providers, system, user, 2500),
+                                    [b.model_dump() for b in req.blocks], london_today(), req.note or "",
+                                    req.background, req.objects, req.colours)
     except LLMError as e:
         if e.status_code == 429:
             return JSONResponse(status_code=429, content={

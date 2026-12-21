@@ -1,6 +1,6 @@
 # AI Co-Design Event Poster Assistant
 
-A conversational AI web app that helps non-designers create **accessible (WCAG 2.2 AA) event posters** through natural-language co-design.
+A conversational AI web app for co-designing **accessible (WCAG 2.2 AA), print-ready posters, flyers, banners and menus**. You describe the job and ask for changes in plain language. Every element stays editable.
 
 > **🚧 Refactor and evolution in progress**
 > This repository is an active refactor and evolution of my BSc dissertation project, *"Accessible Poster Generation Through Conversational AI Co-Design"* (NTU, 2026). It's being re-architected to modern engineering standards, extended with new features, and taken toward production use at a commercial print studio.
@@ -14,7 +14,25 @@ The code exactly as submitted is in [`legacy/`](legacy/). Later versions are mea
 
 ## How it works
 - **One conversation, no fixed phases.** Describe the event in your own words, in any order. Each message is one model call. The call sees today's date, the current poster and the assistant's last message, so it can resolve "next Friday", answer "yes" to its own question, and apply corrections like "actually it's the 21st".
-- **Content and style in the same message.** "Move it to the Town Hall and make it dark with a green accent" updates both. The assistant picks one of six designs: Minimal, Editorial, Bold, Corporate, Public notice and Dark.
+- **Content and style in the same message.** "Move it to the Town Hall and make it dark with a green accent" updates both.
+- **A real design catalogue** (`app/static/catalog.json`, [ADR-003](docs/adr/003-design-document-and-catalogue.md)):
+  - 16 presets: posters (Minimal, Editorial, Bold, Gallery, Festival, Botanical, Retro, Playful, Headline…) and menus (Classic, Bistro, Chalkboard, Modern);
+  - 12 layouts, 20 colour palettes, and 20 type pairings over 25 open-licence fonts.
+  - Change one aspect at a time ("try the forest palette", "use the masthead layout", "set the title in Playfair Display").
+- **Design tools you ask for instead of clicking buttons.** Each one is validated, explained and undoable:
+  - **Move and arrange:** "move the title to the top", "centre the title", "nudge the button left", "make this bigger".
+  - **Restyle elements:** colour, fill, font, weight, case, letter-spacing, shadow, outline or highlight, rotate, opacity, layer order, hide, lock.
+  - **Add elements:** badges and stickers, QR codes (they default to the booking link), shapes, lines, text boxes, pictures.
+  - **Backgrounds:** colour, gradient, image with blur and overlay.
+  - "What can you do?" lists everything, and the suggestion chips surface features as you go.
+- **Direct manipulation too.** Click an element to select it (the assistant then knows what "this" means). Drag to move it, double-click to edit text, use the arrow keys to nudge. Undo and redo work through Ctrl+Z, the buttons, or by asking "undo that".
+- **Menus:** "Starters: soup £6.50, burrata £9 (v)" builds sections, items with dot leaders, prices, dietary tags and a legend.
+  - Later edits work in words: "the burrata is now £10", "move the hake to specials".
+  - **Prices are never invented.** Any price you didn't type is left blank and flagged.
+- **Import a reference image** ([ADR-004](docs/adr/004-reference-image-import.md)). Use the paperclip, drag and drop, or paste. Then choose:
+  - **Rebuild as an editable design.** In-browser OCR turns the text into positioned, editable elements. Text is cleaned out of the background, and objects such as shapes are cut out as separate pieces. The AI labels the title, date, venue and button from the text only.
+  - Or use the image as a **background**, a **picture** or a **logo**.
+  - Images stay in your browser (IndexedDB). The server never receives them.
 - **The model proposes, the code decides** ([ADR-002](docs/adr/002-conversation-engine.md)). The model returns structured JSON only, then the server:
   - validates every field: ISO dates, 24 h times, length caps, colour hex codes;
   - rejects links, emails and phone numbers that the user never typed;
@@ -31,7 +49,9 @@ The code exactly as submitted is in [`legacy/`](legacy/). Later versions are mea
 | Part | Technology |
 |---|---|
 | Backend + static UI | FastAPI (`app/main.py`), served by uvicorn |
-| Frontend | Plain HTML/CSS/JS chat (`app/static/index.html`, `chat.js`) plus the poster renderer in an iframe (`poster.html`, `poster.js`). Export via html2canvas (MIT) and jsPDF (MIT). OFL fonts: Cormorant Garamond, Inter, Anton, Space Grotesk |
+| Frontend | Plain HTML/CSS/JS chat (`app/static/index.html`, `chat.js`) plus the design renderer in an iframe (`poster.html`, `poster.js`, `catalog.json`). Export via html2canvas (MIT) and jsPDF (MIT). Fonts are Google Fonts under OFL/Apache |
+| Image import | `importer.js` (browser): Tesseract.js v7 (Apache-2.0) OCR plus canvas inpainting and object cut-outs. QR codes via qrcode-generator (MIT) |
+| Design operations | `app/design_ops.py`: validates and applies element, menu and background operations against the catalogue |
 | Conversation engine | `app/assistant.py`: prompt, validation, grounding, merge and reply composition (`POST /chat`) |
 | LLM | A provider router over OpenAI-compatible endpoints. **Open-weight models come first** (gpt-oss / Qwen3 via the Groq, Cloudflare Workers AI or OpenRouter free tiers, or self-hosted Ollama), with Google Gemini's free tier as a fallback. A model that hits its quota is skipped for a cooldown. GitHub Models, used by the FYP, was retired in July 2026. |
 | Hosting | Render free web service (`render.yaml`) |
@@ -58,9 +78,13 @@ The `LLM_API_KEY` secret is set in the Render dashboard and is never committed.
 
 ## Known limitations
 - **The export is raster:** the PDF holds a 300 dpi RGB image. A vector, CMYK PDF/X with embedded fonts is milestone M3.
-- **A fixed set of elements:** title, tagline, details, description, button, logo and image. Free placement, menus and a full element editor come with the Design Document model (M1–M2).
-- **Image URLs only:** logos and hero images can only be added by URL. There's no upload yet, and reference-image import is milestone M5.
-- **Projects are kept in the browser:** a poster is saved to localStorage, with no accounts or sharing.
+- **Import is approximate:**
+  - Fonts aren't identified; a close catalogue font is used, and you can ask for any font by name.
+  - Text removal is soft on photos and gradients.
+  - Objects are only cut out on flat backgrounds.
+  - Text on busy photos or at strong angles may be missed.
+- **Elements:** roles (title, tagline, details…) plus custom elements. There's no grouping, layers panel or multi-page menus yet.
+- **Projects are kept in the browser:** the design is in localStorage and images are in IndexedDB. There are no accounts or sharing.
 
 ## What changed from the FYP code (`legacy/` → `app/`)
 - **Wix replaced:** the chat is now a plain web page served by the same backend, so there's one URL and no cross-origin iframe problems.
@@ -85,7 +109,7 @@ The `LLM_API_KEY` secret is set in the Render dashboard and is never committed.
   - "next Friday" being stored literally;
   - style requests being ignored, so refine now works (TC-08, TC-09 and TC-16 pass);
   - fields that couldn't be removed.
-- **Conversation eval set** (`tests/eval/`): 20 multi-turn scenarios built from the failures above, run against real models. Currently 58/58 checks pass on the open-weight chain.
+- **Conversation eval set** (`tests/eval/`): 39 multi-turn scenarios, run against real models. They cover the FYP failures above plus element operations, selection, menus, presets, help, undo and import intents. All checks pass on the open-weight chain (see `docs/PROGRESS.md`).
 - **Redesign:** a calm editorial interface set in Cormorant Garamond and Inter. Six poster designs were rebuilt from scratch, with real typographic hierarchy and formatted dates and times ("Sat 14 March 2027", "7.30pm").
 - **Document settings:** page format, orientation, bleed, safe margin and DPI are now user settings, and there's a print PDF with crop marks.
 
@@ -93,6 +117,6 @@ The `LLM_API_KEY` secret is set in the Render dashboard and is never committed.
 | Path | Contents |
 |---|---|
 | `app/` | The deployed application |
-| `tests/` | pytest suite. `tests/e2e/` holds the Playwright FYP test-case run, the renderer accessibility check and a stub LLM. `tests/eval/` holds the live conversation eval |
+| `tests/` | pytest suite. `tests/e2e/` holds the Playwright FYP test-case run, the co-design suite (`run_codesign.py`), the renderer and design-catalogue checks, and a stub LLM. `tests/eval/` holds the live conversation eval |
 | `legacy/` | The FYP source exactly as submitted (read-only reference) |
 | `docs/` | Project context, legacy audit, assessment, evolution plan, roadmap, progress log |

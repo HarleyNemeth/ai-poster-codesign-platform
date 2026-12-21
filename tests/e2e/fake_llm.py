@@ -18,8 +18,10 @@ async def chat(req: Request):
     user = body["messages"][1]["content"]
     low = user.lower()
 
-    if "poster co-design tool" in system:
+    if "co-design tool for posters" in system:
         return reply(turn(user))
+    if "text read (by OCR)" in system:
+        return reply(import_roles(user))
 
     if "design planner" in system:
         t = "modern"
@@ -51,6 +53,43 @@ async def chat(req: Request):
     return reply({"layout_ops": [{"op": "resize", "target": "title", "value": "larger"}]})
 
 
+MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"]
+
+
+def import_roles(user):
+    """Stub labeller for OCR blocks: biggest text is the title, dates/addresses/links by pattern."""
+    blocks = []
+    for line in user.splitlines():
+        m = re.match(r"\[(\d+)\] x=\S+ y=(\S+) w=\S+ h=\S+ size=(\S+): (.*)", line)
+        if m:
+            blocks.append((int(m.group(1)), float(m.group(2)), float(m.group(3)), m.group(4)))
+    roles, content = [], {}
+    if not blocks:
+        return {"kind": "poster", "roles": [], "content": {}}
+    title_i = max(blocks, key=lambda b: b[2])[0]
+    for i, y, size, text in blocks:
+        low = text.lower()
+        if i == title_i:
+            role = "title"; content["event_title"] = text
+        elif re.search(r"\d{1,2} (" + "|".join(MONTHS) + r") \d{4}", low):
+            role = "when"
+            d = re.search(r"(\d{1,2}) (" + "|".join(MONTHS) + r") (\d{4})", low)
+            content["date"] = f"{d.group(3)}-{MONTHS.index(d.group(2)) + 1:02d}-{int(d.group(1)):02d}"
+            t = re.search(r"(\d{1,2})(?:[.:](\d{2}))?\s*pm", low)
+            if t:
+                content["time"] = f"{int(t.group(1)) + 12:02d}:{t.group(2) or '00'}"
+        elif re.search(r"\b(street|road|st|lane)\b", low):
+            role = "venue"; content["location"] = text
+        elif re.search(r"\w+\.(com|org|co\.uk)", low):
+            role = "cta"; content["call_to_action"] = "Book"; content["cta_url"] = re.search(r"[\w.-]+\.(com|org|co\.uk)\S*", low).group(0)
+        elif y < 0.12 and text.isupper():
+            role = "org"; content["organisation_name"] = text.title()
+        else:
+            role = "other"
+        roles.append({"i": i, "role": role})
+    return {"kind": "poster", "roles": roles, "content": content}
+
+
 def turn(user):
     """Stub of the /chat turn protocol (app/assistant.py): 'key: value; ...' details + keyword styles."""
     msg = user.split("USER'S NEW MESSAGE:", 1)[1].strip()
@@ -79,11 +118,66 @@ def turn(user):
     if not has_template and not style.get("template") and len(msg) > 12 and "?" not in msg:
         style["template"] = "vibrant" if "festival" in low else "modern"
         out["template_reason"] = "This stub picked a design for testing purposes."
+    pending = "PENDING UPLOAD: yes" in user
+    if pending and ("rebuild" in low or "editable" in low):
+        return {"intent": "import", "import": "rebuild"}
+    if pending and "background" in low:
+        return {"intent": "import", "import": "background"}
+    if pending and ("picture" in low or "logo" in low):
+        return {"intent": "import", "import": "logo" if "logo" in low else "image"}
+    if low.startswith("undo"):
+        return {"intent": "undo"}
+    if low.startswith("redo"):
+        return {"intent": "redo"}
+    if "what can you do" in low:
+        return {"intent": "help"}
+    els = []
+    if "title to the top" in low:
+        els.append({"target": "title", "place": "top"})
+    if "centre the title" in low or "center the title" in low:
+        els.append({"target": "title", "align": "center"})
+    if "make this bigger" in low:
+        els.append({"target": "selected", "size": "larger"})
+    if "make this red" in low:
+        els.append({"target": "selected", "colour": "#c0392b"})
+    if "lock the title" in low:
+        els.append({"target": "title", "locked": True})
+    if els:
+        out["elements"] = els
+    adds = []
+    if "free entry badge" in low:
+        adds.append({"type": "badge", "text": "FREE ENTRY", "rotate": 10})
+    if "qr code" in low:
+        adds.append({"type": "qr"})
+    if adds:
+        out["add"] = adds
+    m = re.search(r"palette: ?([a-z-]+)", low)
+    if m:
+        style["palette"] = m.group(1)
+    if "gradient" in low:
+        out["background"] = {"gradient": ["#ff7a3d", "#c2185b"], "angle": 160}
+    if low.startswith("menu"):
+        # "Menu: Starters = Soup 6.50, Bread 3; Mains = Hake 21"
+        ops = []
+        for sec in msg.split(":", 1)[1].split(";"):
+            if "=" not in sec:
+                continue
+            name, items = sec.split("=", 1)
+            parsed = []
+            for it in items.split(","):
+                mm = re.match(r"\s*(.+?)\s+(\d+(?:\.\d+)?)\s*$", it)
+                if mm:
+                    parsed.append({"name": mm.group(1), "price": mm.group(2)})
+            ops.append({"op": "add_section", "section": name.strip(), "items": parsed})
+        out["menu"] = ops
+        style["kind"] = "menu"
+        style.pop("template", None)
+        out.pop("template_reason", None)
     if "?" in msg:
         out["intent"] = "question"
         out["answer"] = "There are six designs: Minimal, Editorial, Bold, Corporate, Public notice and Dark."
     elif "download" in low:
         out["intent"] = "export"
-    elif out["content"] or style:
+    elif out["content"] or style or out.get("elements") or out.get("add") or out.get("menu") or out.get("background"):
         out["intent"] = "both"
     return out

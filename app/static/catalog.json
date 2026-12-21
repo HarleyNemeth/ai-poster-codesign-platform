@@ -1,0 +1,730 @@
+{
+ "version": 1,
+ "notes": "Single source of truth for design choices. Read by the renderer (poster.js) and the server (design_ops.py). Every font is OFL or Apache-2.0 (Google Fonts), safe for commercial print.",
+ "layouts": {
+  "stack": {
+   "label": "Stack",
+   "kind": "poster",
+   "about": "text stacked at the bottom, left-aligned, lots of space above; clean and modern"
+  },
+  "centered": {
+   "label": "Centred",
+   "kind": "poster",
+   "about": "everything centred, title mid-page, ruled details row; classic and calm"
+  },
+  "bold": {
+   "label": "Bold",
+   "kind": "poster",
+   "about": "huge display title filling the top, details along the bottom; loud"
+  },
+  "split": {
+   "label": "Split",
+   "kind": "poster",
+   "about": "main text left, a coloured side panel with the details on the right; structured"
+  },
+  "masthead": {
+   "label": "Masthead",
+   "kind": "poster",
+   "about": "solid band at the top with the organisation, plain ruled details; official notices"
+  },
+  "frame": {
+   "label": "Frame",
+   "kind": "poster",
+   "about": "thin inset border, centred content with ornamental rules; elegant, galleries, dinners"
+  },
+  "big-date": {
+   "label": "Big date",
+   "kind": "poster",
+   "about": "giant day and month as the hero, title beneath; gigs, markets, one-off dates"
+  },
+  "image-top": {
+   "label": "Picture top",
+   "kind": "poster",
+   "about": "picture (or a colour block) across the top half, text below"
+  },
+  "free": {
+   "label": "Freeform",
+   "kind": "any",
+   "about": "no grid; every element sits exactly where it was placed (used for imported designs)"
+  },
+  "menu-classic": {
+   "label": "Classic menu",
+   "kind": "menu",
+   "about": "centred single column, section rules, prices on dotted leaders"
+  },
+  "menu-columns": {
+   "label": "Two-column menu",
+   "kind": "menu",
+   "about": "sections in columns, names left and prices right; fits long menus"
+  },
+  "menu-modern": {
+   "label": "Modern menu",
+   "kind": "menu",
+   "about": "left-aligned, section names as accent labels, bold prices"
+  }
+ },
+ "palettes": {
+  "paper": {
+   "label": "Paper",
+   "bg": "#f7f5f0",
+   "fg": "#141414",
+   "muted": "#55524c",
+   "accent": "#141414",
+   "cta_bg": "#141414",
+   "cta_fg": "#ffffff",
+   "panel": "#141414",
+   "panel_fg": "#f7f5f0",
+   "rule": "#cfc9bd"
+  },
+  "warm-paper": {
+   "label": "Warm paper",
+   "bg": "#f4efe6",
+   "fg": "#2a2118",
+   "muted": "#5c4a36",
+   "accent": "#7a4e24",
+   "cta_bg": "#7a4e24",
+   "cta_fg": "#ffffff",
+   "panel": "#7a4e24",
+   "panel_fg": "#f4efe6",
+   "rule": "#cdbca3"
+  },
+  "signal": {
+   "label": "Signal red",
+   "bg": "#d7261e",
+   "fg": "#ffffff",
+   "muted": "#ffffff",
+   "accent": "#ffd23f",
+   "cta_bg": "#ffd23f",
+   "cta_fg": "#141414",
+   "panel": "#141414",
+   "panel_fg": "#ffffff",
+   "rule": "#ffffff"
+  },
+  "navy": {
+   "label": "Navy",
+   "bg": "#ffffff",
+   "fg": "#13213c",
+   "muted": "#46526a",
+   "accent": "#2456c8",
+   "cta_bg": "#13213c",
+   "cta_fg": "#ffffff",
+   "panel": "#13213c",
+   "panel_fg": "#ffffff",
+   "rule": "#d5dae4"
+  },
+  "civic": {
+   "label": "Civic",
+   "bg": "#ffffff",
+   "fg": "#0b0c0c",
+   "muted": "#505a5f",
+   "accent": "#1d70b8",
+   "cta_bg": "#00703c",
+   "cta_fg": "#ffffff",
+   "panel": "#0b0c0c",
+   "panel_fg": "#ffffff",
+   "rule": "#b1b4b6"
+  },
+  "night": {
+   "label": "Night mint",
+   "bg": "#0f1012",
+   "fg": "#f2f2f2",
+   "muted": "#b9bcc2",
+   "accent": "#7cf2c4",
+   "cta_bg": "#7cf2c4",
+   "cta_fg": "#0f1012",
+   "panel": "#1c1e22",
+   "panel_fg": "#f2f2f2",
+   "rule": "#2e3137"
+  },
+  "forest": {
+   "label": "Forest",
+   "bg": "#1d3b2a",
+   "fg": "#f3e9d2",
+   "muted": "#cfd8c4",
+   "accent": "#e9b44c",
+   "cta_bg": "#e9b44c",
+   "cta_fg": "#1d3b2a",
+   "panel": "#f3e9d2",
+   "panel_fg": "#1d3b2a",
+   "rule": "#4d6b57"
+  },
+  "terracotta": {
+   "label": "Terracotta",
+   "bg": "#f1e3d3",
+   "fg": "#3b1f14",
+   "muted": "#6b4636",
+   "accent": "#b8452a",
+   "cta_bg": "#b8452a",
+   "cta_fg": "#ffffff",
+   "panel": "#b8452a",
+   "panel_fg": "#fff7ef",
+   "rule": "#d9b99c"
+  },
+  "ocean": {
+   "label": "Ocean",
+   "bg": "#0b3954",
+   "fg": "#ffffff",
+   "muted": "#cfe3ee",
+   "accent": "#7fd1e8",
+   "cta_bg": "#ffffff",
+   "cta_fg": "#0b3954",
+   "panel": "#08283b",
+   "panel_fg": "#ffffff",
+   "rule": "#3d6a86"
+  },
+  "sunset": {
+   "label": "Sunset",
+   "bg": "#ff7a3d",
+   "fg": "#2b0f3a",
+   "muted": "#4a1f5c",
+   "accent": "#2b0f3a",
+   "cta_bg": "#2b0f3a",
+   "cta_fg": "#ffe3cf",
+   "panel": "#2b0f3a",
+   "panel_fg": "#ffe3cf",
+   "rule": "#2b0f3a"
+  },
+  "lilac": {
+   "label": "Lilac",
+   "bg": "#e9e1f7",
+   "fg": "#2a1b4a",
+   "muted": "#53427a",
+   "accent": "#6a3fd1",
+   "cta_bg": "#6a3fd1",
+   "cta_fg": "#ffffff",
+   "panel": "#2a1b4a",
+   "panel_fg": "#e9e1f7",
+   "rule": "#c3b5e3"
+  },
+  "mono": {
+   "label": "Black & white",
+   "bg": "#ffffff",
+   "fg": "#000000",
+   "muted": "#3d3d3d",
+   "accent": "#000000",
+   "cta_bg": "#000000",
+   "cta_fg": "#ffffff",
+   "panel": "#000000",
+   "panel_fg": "#ffffff",
+   "rule": "#000000"
+  },
+  "lemon": {
+   "label": "Lemon",
+   "bg": "#ffe94d",
+   "fg": "#161616",
+   "muted": "#3a3a3a",
+   "accent": "#161616",
+   "cta_bg": "#161616",
+   "cta_fg": "#ffe94d",
+   "panel": "#161616",
+   "panel_fg": "#ffe94d",
+   "rule": "#161616"
+  },
+  "blush": {
+   "label": "Blush",
+   "bg": "#f8dfdc",
+   "fg": "#4a1d24",
+   "muted": "#6e3a42",
+   "accent": "#b03a4f",
+   "cta_bg": "#4a1d24",
+   "cta_fg": "#f8dfdc",
+   "panel": "#4a1d24",
+   "panel_fg": "#f8dfdc",
+   "rule": "#e0b6b1"
+  },
+  "olive": {
+   "label": "Olive",
+   "bg": "#e7e4d3",
+   "fg": "#2f3320",
+   "muted": "#545a3c",
+   "accent": "#5f6b2d",
+   "cta_bg": "#5f6b2d",
+   "cta_fg": "#ffffff",
+   "panel": "#2f3320",
+   "panel_fg": "#e7e4d3",
+   "rule": "#c2bfa5"
+  },
+  "chalk": {
+   "label": "Chalkboard",
+   "bg": "#22272a",
+   "fg": "#f4f1ea",
+   "muted": "#c9c6bd",
+   "accent": "#f2c86b",
+   "cta_bg": "#f4f1ea",
+   "cta_fg": "#22272a",
+   "panel": "#2d3337",
+   "panel_fg": "#f4f1ea",
+   "rule": "#5a6266"
+  },
+  "espresso": {
+   "label": "Espresso",
+   "bg": "#2b1d16",
+   "fg": "#f5ead8",
+   "muted": "#d8c6ac",
+   "accent": "#d9a35b",
+   "cta_bg": "#d9a35b",
+   "cta_fg": "#2b1d16",
+   "panel": "#3a2820",
+   "panel_fg": "#f5ead8",
+   "rule": "#5e4636"
+  },
+  "cobalt": {
+   "label": "Cobalt",
+   "bg": "#1f3fd1",
+   "fg": "#ffffff",
+   "muted": "#ffffff",
+   "accent": "#ffcf5c",
+   "cta_bg": "#ffffff",
+   "cta_fg": "#1f3fd1",
+   "panel": "#ffffff",
+   "panel_fg": "#1f3fd1",
+   "rule": "#7f93ff"
+  },
+  "charcoal-gold": {
+   "label": "Charcoal & gold",
+   "bg": "#1b1b1d",
+   "fg": "#f3efe6",
+   "muted": "#c8c2b4",
+   "accent": "#d4af37",
+   "cta_bg": "#d4af37",
+   "cta_fg": "#1b1b1d",
+   "panel": "#26262a",
+   "panel_fg": "#f3efe6",
+   "rule": "#4a4840"
+  },
+  "mint": {
+   "label": "Mint",
+   "bg": "#dff3ea",
+   "fg": "#123b2e",
+   "muted": "#2f5a4b",
+   "accent": "#0f7a5a",
+   "cta_bg": "#123b2e",
+   "cta_fg": "#dff3ea",
+   "panel": "#123b2e",
+   "panel_fg": "#dff3ea",
+   "rule": "#a9d6c3"
+  }
+ },
+ "fonts": {
+  "Inter": {
+   "category": "sans",
+   "weights": "400;500;600;700;800;900"
+  },
+  "Space Grotesk": {
+   "category": "sans",
+   "weights": "400;500;700"
+  },
+  "Work Sans": {
+   "category": "sans",
+   "weights": "400;500;600;700;800"
+  },
+  "Montserrat": {
+   "category": "sans",
+   "weights": "400;600;700;800;900"
+  },
+  "Poppins": {
+   "category": "sans",
+   "weights": "400;500;600;700;800"
+  },
+  "Rubik": {
+   "category": "sans",
+   "weights": "400;500;700;800"
+  },
+  "Josefin Sans": {
+   "category": "sans",
+   "weights": "400;600;700"
+  },
+  "Arimo": {
+   "category": "sans",
+   "weights": "400;700"
+  },
+  "Syne": {
+   "category": "display",
+   "weights": "500;700;800"
+  },
+  "Unbounded": {
+   "category": "display",
+   "weights": "500;700;800"
+  },
+  "Anton": {
+   "category": "display",
+   "weights": "400"
+  },
+  "Bebas Neue": {
+   "category": "display",
+   "weights": "400"
+  },
+  "Oswald": {
+   "category": "display",
+   "weights": "400;500;600;700"
+  },
+  "Archivo Black": {
+   "category": "display",
+   "weights": "400"
+  },
+  "Abril Fatface": {
+   "category": "display",
+   "weights": "400"
+  },
+  "Cormorant Garamond": {
+   "category": "serif",
+   "weights": "400;500;600;700"
+  },
+  "Playfair Display": {
+   "category": "serif",
+   "weights": "400;600;700;800;900"
+  },
+  "DM Serif Display": {
+   "category": "serif",
+   "weights": "400"
+  },
+  "Fraunces": {
+   "category": "serif",
+   "weights": "400;600;700;800;900"
+  },
+  "Libre Baskerville": {
+   "category": "serif",
+   "weights": "400;700"
+  },
+  "Lora": {
+   "category": "serif",
+   "weights": "400;500;600;700"
+  },
+  "Roboto Slab": {
+   "category": "serif",
+   "weights": "400;600;800"
+  },
+  "Caveat": {
+   "category": "script",
+   "weights": "400;600;700"
+  },
+  "Pacifico": {
+   "category": "script",
+   "weights": "400"
+  },
+  "Permanent Marker": {
+   "category": "script",
+   "weights": "400"
+  }
+ },
+ "pairings": {
+  "grotesk": {
+   "label": "Grotesk",
+   "display": "Inter",
+   "dw": 800,
+   "case": "none",
+   "track": "-0.03em",
+   "lh": 0.98,
+   "text": "Inter"
+  },
+  "editorial": {
+   "label": "Editorial",
+   "display": "Cormorant Garamond",
+   "dw": 600,
+   "case": "none",
+   "track": "-0.01em",
+   "lh": 0.95,
+   "text": "Inter"
+  },
+  "impact": {
+   "label": "Impact",
+   "display": "Anton",
+   "dw": 400,
+   "case": "uppercase",
+   "track": "0",
+   "lh": 0.92,
+   "text": "Inter"
+  },
+  "corporate": {
+   "label": "Corporate",
+   "display": "Montserrat",
+   "dw": 800,
+   "case": "none",
+   "track": "-0.02em",
+   "lh": 1.0,
+   "text": "Inter"
+  },
+  "civic": {
+   "label": "Civic",
+   "display": "Arimo",
+   "dw": 700,
+   "case": "none",
+   "track": "-0.01em",
+   "lh": 1.05,
+   "text": "Arimo"
+  },
+  "tech": {
+   "label": "Tech",
+   "display": "Space Grotesk",
+   "dw": 700,
+   "case": "none",
+   "track": "-0.03em",
+   "lh": 0.98,
+   "text": "Inter"
+  },
+  "classic": {
+   "label": "Classic",
+   "display": "Playfair Display",
+   "dw": 700,
+   "case": "none",
+   "track": "-0.01em",
+   "lh": 1.0,
+   "text": "Work Sans"
+  },
+  "elegant": {
+   "label": "Elegant",
+   "display": "DM Serif Display",
+   "dw": 400,
+   "case": "none",
+   "track": "0",
+   "lh": 1.0,
+   "text": "Work Sans"
+  },
+  "retro": {
+   "label": "Retro",
+   "display": "Abril Fatface",
+   "dw": 400,
+   "case": "none",
+   "track": "0",
+   "lh": 0.98,
+   "text": "Work Sans"
+  },
+  "poster": {
+   "label": "Poster",
+   "display": "Bebas Neue",
+   "dw": 400,
+   "case": "uppercase",
+   "track": "0.01em",
+   "lh": 0.9,
+   "text": "Work Sans"
+  },
+  "friendly": {
+   "label": "Friendly",
+   "display": "Poppins",
+   "dw": 800,
+   "case": "none",
+   "track": "-0.02em",
+   "lh": 1.0,
+   "text": "Poppins"
+  },
+  "playful": {
+   "label": "Playful",
+   "display": "Fraunces",
+   "dw": 900,
+   "case": "none",
+   "track": "-0.02em",
+   "lh": 0.95,
+   "text": "Rubik"
+  },
+  "geometric": {
+   "label": "Geometric",
+   "display": "Syne",
+   "dw": 800,
+   "case": "none",
+   "track": "-0.02em",
+   "lh": 0.95,
+   "text": "Inter"
+  },
+  "chunky": {
+   "label": "Chunky",
+   "display": "Archivo Black",
+   "dw": 400,
+   "case": "uppercase",
+   "track": "-0.01em",
+   "lh": 0.95,
+   "text": "Inter"
+  },
+  "rounded": {
+   "label": "Rounded",
+   "display": "Unbounded",
+   "dw": 700,
+   "case": "none",
+   "track": "-0.02em",
+   "lh": 1.0,
+   "text": "Josefin Sans"
+  },
+  "slab": {
+   "label": "Slab",
+   "display": "Roboto Slab",
+   "dw": 800,
+   "case": "none",
+   "track": "-0.01em",
+   "lh": 1.0,
+   "text": "Work Sans"
+  },
+  "bookish": {
+   "label": "Bookish",
+   "display": "Libre Baskerville",
+   "dw": 700,
+   "case": "none",
+   "track": "-0.01em",
+   "lh": 1.05,
+   "text": "Lora"
+  },
+  "handmade": {
+   "label": "Handmade",
+   "display": "Caveat",
+   "dw": 700,
+   "case": "none",
+   "track": "0",
+   "lh": 0.95,
+   "text": "Work Sans"
+  },
+  "script": {
+   "label": "Script",
+   "display": "Pacifico",
+   "dw": 400,
+   "case": "none",
+   "track": "0",
+   "lh": 1.1,
+   "text": "Lora"
+  },
+  "marker": {
+   "label": "Marker",
+   "display": "Permanent Marker",
+   "dw": 400,
+   "case": "none",
+   "track": "0",
+   "lh": 1.0,
+   "text": "Work Sans"
+  }
+ },
+ "presets": {
+  "minimal": {
+   "label": "Minimal",
+   "kind": "poster",
+   "layout": "stack",
+   "palette": "paper",
+   "fonts": "grotesk",
+   "about": "community events, meetups, talks; clarity first"
+  },
+  "modern": {
+   "label": "Editorial",
+   "kind": "poster",
+   "layout": "centered",
+   "palette": "warm-paper",
+   "fonts": "editorial",
+   "about": "workshops, courses, exhibitions, arts, dinners"
+  },
+  "vibrant": {
+   "label": "Bold",
+   "kind": "poster",
+   "layout": "bold",
+   "palette": "signal",
+   "fonts": "impact",
+   "about": "festivals, parties, gigs, markets, sales, campaigns"
+  },
+  "corporate": {
+   "label": "Corporate",
+   "kind": "poster",
+   "layout": "split",
+   "palette": "navy",
+   "fonts": "corporate",
+   "about": "careers fairs, recruitment, conferences, business"
+  },
+  "government": {
+   "label": "Public notice",
+   "kind": "poster",
+   "layout": "masthead",
+   "palette": "civic",
+   "fonts": "civic",
+   "about": "councils, NHS, schools, official information"
+  },
+  "dark_mode": {
+   "label": "Dark",
+   "kind": "poster",
+   "layout": "stack",
+   "palette": "night",
+   "fonts": "tech",
+   "about": "tech, gaming, launches, night-time events, clubs"
+  },
+  "gallery": {
+   "label": "Gallery",
+   "kind": "poster",
+   "layout": "frame",
+   "palette": "charcoal-gold",
+   "fonts": "elegant",
+   "about": "exhibitions, galas, award evenings, fine dining"
+  },
+  "festival": {
+   "label": "Festival",
+   "kind": "poster",
+   "layout": "big-date",
+   "palette": "sunset",
+   "fonts": "poster",
+   "about": "music, street food, summer events, one-off dates"
+  },
+  "botanical": {
+   "label": "Botanical",
+   "kind": "poster",
+   "layout": "centered",
+   "palette": "forest",
+   "fonts": "classic",
+   "about": "garden, wellbeing, nature, weddings, supper clubs"
+  },
+  "retro": {
+   "label": "Retro",
+   "kind": "poster",
+   "layout": "big-date",
+   "palette": "terracotta",
+   "fonts": "retro",
+   "about": "vintage fairs, cinema nights, record shops"
+  },
+  "playful": {
+   "label": "Playful",
+   "kind": "poster",
+   "layout": "image-top",
+   "palette": "lemon",
+   "fonts": "friendly",
+   "about": "kids, family days, schools, fun runs"
+  },
+  "headline": {
+   "label": "Headline",
+   "kind": "poster",
+   "layout": "bold",
+   "palette": "cobalt",
+   "fonts": "chunky",
+   "about": "announcements, sales, launches, protests"
+  },
+  "menu_classic": {
+   "label": "Classic menu",
+   "kind": "menu",
+   "layout": "menu-classic",
+   "palette": "warm-paper",
+   "fonts": "editorial",
+   "about": "restaurants, set menus, weddings, fine dining"
+  },
+  "menu_bistro": {
+   "label": "Bistro menu",
+   "kind": "menu",
+   "layout": "menu-columns",
+   "palette": "espresso",
+   "fonts": "classic",
+   "about": "cafés, bistros, pubs, longer menus"
+  },
+  "menu_board": {
+   "label": "Chalkboard menu",
+   "kind": "menu",
+   "layout": "menu-columns",
+   "palette": "chalk",
+   "fonts": "handmade",
+   "about": "street food, coffee shops, specials boards"
+  },
+  "menu_modern": {
+   "label": "Modern menu",
+   "kind": "menu",
+   "layout": "menu-modern",
+   "palette": "paper",
+   "fonts": "grotesk",
+   "about": "contemporary restaurants, bars, drinks lists"
+  }
+ },
+ "dietary_tags": {
+  "v": "Vegetarian",
+  "vg": "Vegan",
+  "gf": "Gluten free",
+  "df": "Dairy free",
+  "n": "Contains nuts",
+  "h": "Spicy"
+ }
+}

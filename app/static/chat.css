@@ -108,3 +108,19 @@ body { background: var(--paper); color: var(--ink); font: 15px/1.55 var(--sans);
 .print-opts__body label { justify-content: space-between; }
 @media (max-width: 960px) { .print-opts__body { position: static; margin-top: 8px; box-shadow: none; } }
 .print-opts__body label.toggle { justify-content: flex-start; }
+
+/* selection pill, attach + icon buttons, drop hint */
+.selection { display: flex; align-items: center; gap: 8px; align-self: flex-start; margin: 0 0 8px; padding: 6px 8px 6px 12px;
+  border: 1px solid var(--hairline); border-radius: 999px; background: var(--accent-soft); font-size: 13px; color: var(--ink); }
+.selection__dot { width: 8px; height: 8px; border-radius: 50%; background: #3b82f6; }
+.selection__clear { border: 0; background: transparent; font-size: 16px; line-height: 1; cursor: pointer; color: var(--muted); padding: 0 4px; }
+.icon-btn { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--hairline);
+  background: var(--surface); color: var(--ink); cursor: pointer; font-size: 17px; line-height: 1; flex: 0 0 auto; }
+.icon-btn:hover:not(:disabled) { border-color: var(--ink); }
+.icon-btn:disabled { opacity: .35; cursor: default; }
+.composer .icon-btn { align-self: center; }
+.hint { margin: 8px 0 0; font-size: 12px; color: var(--muted); text-align: center; }
+.drop-hint { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: rgba(246, 244, 239, .88);
+  border: 2px dashed var(--accent); pointer-events: none; }
+.drop-hint p { font-family: var(--serif); font-size: 28px; color: var(--ink); max-width: 18em; text-align: center; }
+.msg strong { font-weight: 600; }

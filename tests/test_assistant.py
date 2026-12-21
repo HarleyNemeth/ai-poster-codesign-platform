@@ -81,8 +81,8 @@ def test_theme_dark_then_light_restores_previous_template():
 
 
 def test_title_scale_is_bounded():
-    p = dict(BASE, title_scale=1.6)
-    assert turn({"intent": "style", "style": {"title_size": "larger"}}, "bigger", p)["poster"]["title_scale"] == 1.6
+    p = dict(BASE, title_scale=2.5)
+    assert turn({"intent": "style", "style": {"title_size": "larger"}}, "bigger", p)["poster"]["title_scale"] == 2.5
 
 
 def test_invalid_style_values_ignored():
@@ -204,7 +204,7 @@ def test_chat_endpoint_errors(monkeypatch):
     monkeypatch.setenv("LLM_API_KEY", "k")
     monkeypatch.setattr(main, "get_llm", lambda: FakeLLM({}))
     assert client.post("/chat", json={"message": "x" * 3000}).status_code == 422
-    assert client.post("/chat", json={"message": "hi", "poster": {"a": "x" * 30000}}).status_code == 413
+    assert client.post("/chat", json={"message": "hi", "poster": {"a": "x" * 70000}}).status_code == 413
 
 
 def test_removing_button_text_also_removes_its_link():

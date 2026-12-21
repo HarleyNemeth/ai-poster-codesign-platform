@@ -64,7 +64,8 @@ def main(base, only):
             last = sc.get("last_assistant", "")
             for i, t in enumerate(sc["turns"]):
                 for attempt in range(3):
-                    r = http.post(f"{base}/chat", json={"message": t["say"], "poster": poster, "last_assistant": last})
+                    r = http.post(f"{base}/chat", json={"message": t["say"], "poster": poster, "last_assistant": last,
+                                                             "selected": t.get("selected"), "pending_import": t.get("pending_import", False)})
                     if r.status_code == 429:
                         time.sleep(20)
                         continue

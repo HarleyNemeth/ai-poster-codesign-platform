@@ -2,6 +2,38 @@
 
 Newest entries first. Each entry gives the date, the milestone, what changed and why, and the evidence (tests, screenshots, live checks).
 
+## 2026-12-21: Design catalogue, AI-controlled tools, menus and image import (M1/M2/M5)
+- **Why:** user feedback on the live 27ab288 build:
+  - the title could only be resized, not moved or centred;
+  - there were too few templates, colours and layouts;
+  - menus were needed as well as posters;
+  - reference images should be importable as editable elements;
+  - design-tool features should be driven by the assistant rather than toolbars.
+- **Research:** designers use AI heavily but keep final control (AI in Design Report 2026). Tesseract.js only reads light-on-dark display type after greyscale and contrast preprocessing (measured; see ADR-004).
+- **What:**
+  - A design catalogue with 16 presets, 12 layouts, 20 palettes and 20 type pairings ([ADR-003](adr/003-design-document-and-catalogue.md)).
+  - Typed, validated element / add / remove / menu / background operations, with locks and grounding.
+  - Menus with leaders, tags and a legend.
+  - Direct manipulation: select, drag, inline edit, nudge, undo/redo.
+  - Browser image import: rebuild, background, picture, logo ([ADR-004](adr/004-reference-image-import.md)).
+  - Quick commands (undo/redo/help) answered without a model call.
+- **Evidence:**
+  - **Live check of 27ab288 before starting:** renderer pass, E2E 21/21, eval 58/58.
+  - pytest: 100 passed (40 new design-operation tests, plus a quick-command test).
+  - `check_designs.py`: 37/37 cases. Every preset as poster and menu on A4 and a 3×1 m banner, plus placement, effects, image-background and shape cases. Contrast passes everywhere with no spill. A contact sheet was reviewed by eye.
+  - `run_codesign.py` (stub, CI): 20/20.
+    - Title moved and centred by chat; click-select then "make this bigger" / "make this red"; drag stored as an offset.
+    - Undo/redo through the buttons and by asking; inline text edit; badge, QR and palette; help; a menu from chat.
+    - **Import rebuild of a reference poster in 1.6–3.4 s:** title, date/time, venue, button link and plate colour read correctly, and the red circle cut out as its own element. Then use as background, IndexedDB persistence across reload, and a 394 KB print PDF.
+  - FYP browser E2E: still 21/21.
+  - **Real-model eval (Groq gpt-oss / Qwen, Gemini fallback):** 19 new scenarios (element operations, selection, badge/QR, palette/preset/font by name, gradient, lock, menu build/edit/no invented prices, help, undo, import intents), 31/31 checks.
+    - The first full run was 87/89. A copy request was refused and a "which templates?" question was routed to help; both prompt rules were fixed.
+    - A second full run hit Groq tokens-per-minute limits (502s) and one "undo that" misread by a fallback model. Fix: `CHAT_MAX_TOKENS` 2000 → 1400 and deterministic quick commands. Rerun: 15/15.
+- **Found along the way:**
+  - Clicking the button link in the editor navigated the preview away. Fixed: links never navigate in the editor.
+  - The larger prompt (about 2.5k tokens) makes Groq TPM the binding free-tier limit. Watch this live.
+  - Imported text plates left faint "ghost" boxes. Fixed: the inpainted fill is snapped to the page colour on flat backgrounds.
+
 ## 2026-12-21: Conversation engine, redesign and document settings (M1/M2 bridge)
 - **Why:** live probing of `v0.1-prototype` found logic errors in the phased conversation:
   - a generic first line became the title;

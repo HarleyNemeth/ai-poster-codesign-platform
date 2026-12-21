@@ -46,7 +46,10 @@ AUDIT_JS = """
   const content = poster.querySelector('.content');
   const cr = content ? content.getBoundingClientRect() : pr;
   const spill = content ? [...content.children].filter(e => e.getClientRects().length && !e.matches('.meta-grid') && !(e.matches('.brand-bar') && poster.classList.contains('template--government'))).some(e => {
-      const r = e.getBoundingClientRect(); return r.bottom > cr.bottom + 2 || r.right > cr.right + 2; }) : false;
+      const r = e.getBoundingClientRect(), cs = getComputedStyle(e);
+      const sc = cr.width / content.clientWidth || 1;
+      const mb = Math.min(0, parseFloat(cs.marginBottom) || 0) * sc, mr = Math.min(0, parseFloat(cs.marginRight) || 0) * sc;
+      return r.bottom + mb > cr.bottom + 2 || r.right + mr > cr.right + 2; }) : false;
   return { pairs: out, spill, rect: {x: pr.x, y: pr.y, w: pr.width, h: pr.height}, vw: innerWidth, vh: innerHeight,
            brandVisible: document.querySelector('.brand-bar').getClientRects().length > 0,
            alertVisible: document.getElementById('alertBanner').getClientRects().length > 0,

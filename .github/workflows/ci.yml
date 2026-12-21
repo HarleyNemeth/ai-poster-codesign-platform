@@ -51,6 +51,10 @@ jobs:
         run: python tests/e2e/check_renderer.py http://127.0.0.1:8765 renderer-out
       - name: Browser E2E (FYP test cases on the co-design flow)
         run: python tests/e2e/run_e2e.py http://127.0.0.1:8765 renderer-out stub
+      - name: Design catalogue (every preset, poster + menu, A4 + banner)
+        run: python tests/e2e/check_designs.py http://127.0.0.1:8765 renderer-out/designs
+      - name: Co-design E2E (layout ops, selection, drag, edit, undo, menus, image import)
+        run: python tests/e2e/run_codesign.py http://127.0.0.1:8765 renderer-out/codesign
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -1,57 +1,1111 @@
 [
-  {"id": "full-first-message", "why": "FYP dropped details given in the first message",
-   "turns": [{"say": "Jazz Night at The Lamp, live trio, Friday 5 Feb 2027 8pm, 10 Sample Street Birmingham, tickets at lamp.example.com",
-     "expect": [["poster.event_title", "contains", "Jazz Night"], ["poster.date", "eq", "2027-02-05"], ["poster.time", "eq", "20:00"],
-                ["poster.location", "contains", "Moseley"], ["poster.cta_url", "contains", "lamp.example.com"],
-                ["poster.template", "in", ["vibrant", "dark_mode", "modern", "minimal"]], ["missing", "eq", []]]}]},
-  {"id": "generic-then-name-then-correction", "why": "FYP used the generic first line as the title and kept stale dates",
-   "turns": [
-     {"say": "A beginners' pottery workshop", "expect": [["poster.event_title", "absent"], ["poster.template", "present"]]},
-     {"say": "It's called Clay Basics, 14 March 2027 from 10am to 1pm at Digbeth Arts Hub",
-      "expect": [["poster.event_title", "eq", "Clay Basics"], ["poster.time", "eq", "10:00"], ["poster.end_time", "eq", "13:00"],
-                 ["poster.location", "contains", "Digbeth Arts Hub"]]},
-     {"say": "Actually the date is 21 March, not the 14th",
-      "expect": [["poster.date", "eq", "2027-03-21"], ["poster.event_title", "eq", "Clay Basics"]]}]},
-  {"id": "relative-date", "why": "FYP stored 'next Friday' literally",
-   "turns": [{"say": "Our book club meets next Friday at 7pm at Moseley Library, we're discussing new fiction",
-     "expect": [["poster.date", "matches", "^\\d{4}-\\d{2}-\\d{2}$"], ["poster.date", "weekday", 4], ["poster.time", "eq", "19:00"],
-                ["poster.event_description", "not_contains", "Moseley Library"]]}]},
-  {"id": "style-change", "why": "FYP TC-08/09/16: style requests were ignored",
-   "setup": {"template": "minimal", "event_title": "Clay Basics", "date": "2027-03-14", "time": "10:00", "location": "Digbeth Arts Hub"},
-   "turns": [{"say": "make it dark with a green accent and a bigger title",
-     "expect": [["poster.template", "eq", "dark_mode"], ["poster.colour_scheme.accent", "matches", "^#[0-9a-f]{6}$"],
-                ["poster.title_scale", "gt", 1.0], ["poster.event_title", "eq", "Clay Basics"]]}]},
-  {"id": "layout-words-in-content", "why": "FYP treated 'show'/'move' as layout commands and lost the details",
-   "turns": [{"say": "It's a comedy show called Laugh Riot on Saturday 6 March 2027 at 8pm at The Glee Club",
-     "expect": [["poster.event_title", "eq", "Laugh Riot"], ["poster.date", "eq", "2027-03-06"], ["poster.location", "contains", "Glee Club"]]}]},
-  {"id": "venue-change-with-move", "setup": {"template": "minimal", "event_title": "Laugh Riot", "date": "2027-03-06", "time": "20:00", "location": "The Glee Club"},
-   "turns": [{"say": "We had to move it to the Town Hall", "expect": [["poster.location", "contains", "Town Hall"], ["poster.event_title", "eq", "Laugh Riot"]]}]},
-  {"id": "no-invented-link", "why": "the model must not invent URLs", "setup": {"template": "minimal", "event_title": "Laugh Riot", "date": "2027-03-06", "time": "20:00", "location": "The Glee Club"},
-   "turns": [{"say": "add a booking button", "expect": [["poster.cta_url", "absent"], ["poster.cta_email", "absent"], ["poster.cta_phone", "absent"]]}]},
-  {"id": "remove-button", "setup": {"template": "minimal", "event_title": "Laugh Riot", "date": "2027-03-06", "time": "20:00", "location": "The Glee Club",
-     "call_to_action": "Get tickets", "cta_url": "https://glee.example.com"},
-   "turns": [{"say": "remove the ticket button please", "expect": [["poster.cta_url", "absent"], ["poster.call_to_action", "absent"]]}]},
-  {"id": "question", "setup": {"template": "minimal", "event_title": "Laugh Riot"},
-   "turns": [{"say": "what templates can I choose from?", "expect": [["intent", "eq", "question"], ["poster.event_title", "eq", "Laugh Riot"], ["reply", "min_len", 20]]}]},
-  {"id": "greeting", "turns": [{"say": "hi there", "expect": [["poster", "eq", {}]]}]},
-  {"id": "yes-answers-previous-question", "setup": {"template": "minimal", "event_title": "Jazz Night", "date": "2027-02-05", "time": "20:00", "location": "The Lamp"},
-   "last_assistant": "Everything essential is there. Want a booking link or contact button?",
-   "turns": [{"say": "yes, people can book at lamp.example.com/book", "expect": [["poster.cta_url", "contains", "lamp.example.com/book"], ["poster.call_to_action", "present"]]}]},
-  {"id": "public-sector", "turns": [{"say": "Birmingham City Council notice: bin collection days change from Monday 4 January 2027 across Moseley and Kings Heath",
-     "expect": [["poster.template", "eq", "government"], ["poster.organisation_name", "contains", "Birmingham City Council"]]}]},
-  {"id": "write-copy", "setup": {"template": "modern", "event_title": "Clay Basics", "date": "2027-03-14", "time": "10:00", "location": "Digbeth Arts Hub"},
-   "turns": [{"say": "write a short description for me", "expect": [["poster.event_description", "min_len", 20], ["poster.date", "eq", "2027-03-14"]]}]},
-  {"id": "export", "setup": {"template": "minimal", "event_title": "X", "date": "2027-03-14", "time": "10:00", "location": "Y"},
-   "turns": [{"say": "looks great, download it", "expect": [["action", "eq", "export"]]}]},
-  {"id": "reset", "setup": {"template": "minimal", "event_title": "X"}, "turns": [{"say": "let's start again with a new poster", "expect": [["poster", "eq", {}]]}]},
-  {"id": "named-colours", "setup": {"template": "corporate", "event_title": "Careers Fair", "date": "2027-03-14", "time": "10:00", "location": "NTU"},
-   "turns": [{"say": "use navy and gold colours", "expect": [["poster.colour_scheme", "present"], ["poster.template", "eq", "corporate"]]}]},
-  {"id": "time-range-casual", "setup": {"template": "minimal", "event_title": "Spring Fair", "date": "2027-04-10", "location": "Cannon Hill Park"},
-   "turns": [{"say": "it runs from 10 till 4", "expect": [["poster.time", "eq", "10:00"], ["poster.end_time", "eq", "16:00"]]}]},
-  {"id": "phone-cta", "setup": {"template": "minimal", "event_title": "Spring Fair", "date": "2027-04-10", "time": "10:00", "location": "Cannon Hill Park"},
-   "turns": [{"say": "people should call 0121 622 6668 to book a stall", "expect": [["poster.cta_phone", "present"], ["poster.call_to_action", "present"]]}]},
-  {"id": "organiser-not-title", "turns": [{"say": "Moseley Folk presents an acoustic evening, Saturday 13 March 2027 at 7.30pm, St Mary's Church",
-     "expect": [["poster.organisation_name", "contains", "Moseley Folk"], ["poster.time", "eq", "19:30"], ["poster.event_title", "not_contains", "presents"]]}]},
-  {"id": "multi-day", "turns": [{"say": "Digbeth Dining Club weekend market, 12 to 14 March 2027, 12pm to 10pm, Lower Trinity Street",
-     "expect": [["poster.date", "eq", "2027-03-12"], ["poster.end_date", "eq", "2027-03-14"], ["poster.time", "eq", "12:00"], ["poster.end_time", "eq", "22:00"]]}]}
+ {
+  "id": "full-first-message",
+  "why": "FYP dropped details given in the first message",
+  "turns": [
+   {
+    "say": "Jazz Night at The Lamp, live trio, Friday 5 Feb 2027 8pm, 10 Sample Street Birmingham, tickets at lamp.example.com",
+    "expect": [
+     [
+      "poster.event_title",
+      "contains",
+      "Jazz Night"
+     ],
+     [
+      "poster.date",
+      "eq",
+      "2027-02-05"
+     ],
+     [
+      "poster.time",
+      "eq",
+      "20:00"
+     ],
+     [
+      "poster.location",
+      "contains",
+      "Moseley"
+     ],
+     [
+      "poster.cta_url",
+      "contains",
+      "lamp.example.com"
+     ],
+     [
+      "poster.template",
+      "in",
+      [
+       "vibrant",
+       "dark_mode",
+       "modern",
+       "minimal"
+      ]
+     ],
+     [
+      "missing",
+      "eq",
+      []
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "generic-then-name-then-correction",
+  "why": "FYP used the generic first line as the title and kept stale dates",
+  "turns": [
+   {
+    "say": "A beginners' pottery workshop",
+    "expect": [
+     [
+      "poster.event_title",
+      "absent"
+     ],
+     [
+      "poster.template",
+      "present"
+     ]
+    ]
+   },
+   {
+    "say": "It's called Clay Basics, 14 March 2027 from 10am to 1pm at Digbeth Arts Hub",
+    "expect": [
+     [
+      "poster.event_title",
+      "eq",
+      "Clay Basics"
+     ],
+     [
+      "poster.time",
+      "eq",
+      "10:00"
+     ],
+     [
+      "poster.end_time",
+      "eq",
+      "13:00"
+     ],
+     [
+      "poster.location",
+      "contains",
+      "Digbeth Arts Hub"
+     ]
+    ]
+   },
+   {
+    "say": "Actually the date is 21 March, not the 14th",
+    "expect": [
+     [
+      "poster.date",
+      "eq",
+      "2027-03-21"
+     ],
+     [
+      "poster.event_title",
+      "eq",
+      "Clay Basics"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "relative-date",
+  "why": "FYP stored 'next Friday' literally",
+  "turns": [
+   {
+    "say": "Our book club meets next Friday at 7pm at Moseley Library, we're discussing new fiction",
+    "expect": [
+     [
+      "poster.date",
+      "matches",
+      "^\\d{4}-\\d{2}-\\d{2}$"
+     ],
+     [
+      "poster.date",
+      "weekday",
+      4
+     ],
+     [
+      "poster.time",
+      "eq",
+      "19:00"
+     ],
+     [
+      "poster.event_description",
+      "not_contains",
+      "Moseley Library"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "style-change",
+  "why": "FYP TC-08/09/16: style requests were ignored",
+  "setup": {
+   "template": "minimal",
+   "event_title": "Clay Basics",
+   "date": "2027-03-14",
+   "time": "10:00",
+   "location": "Digbeth Arts Hub"
+  },
+  "turns": [
+   {
+    "say": "make it dark with a green accent and a bigger title",
+    "expect": [
+     [
+      "poster.template",
+      "eq",
+      "dark_mode"
+     ],
+     [
+      "poster.colour_scheme.accent",
+      "matches",
+      "^#[0-9a-f]{6}$"
+     ],
+     [
+      "poster.title_scale",
+      "gt",
+      1.0
+     ],
+     [
+      "poster.event_title",
+      "eq",
+      "Clay Basics"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "layout-words-in-content",
+  "why": "FYP treated 'show'/'move' as layout commands and lost the details",
+  "turns": [
+   {
+    "say": "It's a comedy show called Laugh Riot on Saturday 6 March 2027 at 8pm at The Glee Club",
+    "expect": [
+     [
+      "poster.event_title",
+      "eq",
+      "Laugh Riot"
+     ],
+     [
+      "poster.date",
+      "eq",
+      "2027-03-06"
+     ],
+     [
+      "poster.location",
+      "contains",
+      "Glee Club"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "venue-change-with-move",
+  "setup": {
+   "template": "minimal",
+   "event_title": "Laugh Riot",
+   "date": "2027-03-06",
+   "time": "20:00",
+   "location": "The Glee Club"
+  },
+  "turns": [
+   {
+    "say": "We had to move it to the Town Hall",
+    "expect": [
+     [
+      "poster.location",
+      "contains",
+      "Town Hall"
+     ],
+     [
+      "poster.event_title",
+      "eq",
+      "Laugh Riot"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "no-invented-link",
+  "why": "the model must not invent URLs",
+  "setup": {
+   "template": "minimal",
+   "event_title": "Laugh Riot",
+   "date": "2027-03-06",
+   "time": "20:00",
+   "location": "The Glee Club"
+  },
+  "turns": [
+   {
+    "say": "add a booking button",
+    "expect": [
+     [
+      "poster.cta_url",
+      "absent"
+     ],
+     [
+      "poster.cta_email",
+      "absent"
+     ],
+     [
+      "poster.cta_phone",
+      "absent"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "remove-button",
+  "setup": {
+   "template": "minimal",
+   "event_title": "Laugh Riot",
+   "date": "2027-03-06",
+   "time": "20:00",
+   "location": "The Glee Club",
+   "call_to_action": "Get tickets",
+   "cta_url": "https://glee.example.com"
+  },
+  "turns": [
+   {
+    "say": "remove the ticket button please",
+    "expect": [
+     [
+      "poster.cta_url",
+      "absent"
+     ],
+     [
+      "poster.call_to_action",
+      "absent"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "question",
+  "setup": {
+   "template": "minimal",
+   "event_title": "Laugh Riot"
+  },
+  "turns": [
+   {
+    "say": "what templates can I choose from?",
+    "expect": [
+     [
+      "intent",
+      "eq",
+      "question"
+     ],
+     [
+      "poster.event_title",
+      "eq",
+      "Laugh Riot"
+     ],
+     [
+      "reply",
+      "min_len",
+      20
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "greeting",
+  "turns": [
+   {
+    "say": "hi there",
+    "expect": [
+     [
+      "poster",
+      "eq",
+      {}
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "yes-answers-previous-question",
+  "setup": {
+   "template": "minimal",
+   "event_title": "Jazz Night",
+   "date": "2027-02-05",
+   "time": "20:00",
+   "location": "The Lamp"
+  },
+  "last_assistant": "Everything essential is there. Want a booking link or contact button?",
+  "turns": [
+   {
+    "say": "yes, people can book at lamp.example.com/book",
+    "expect": [
+     [
+      "poster.cta_url",
+      "contains",
+      "lamp.example.com/book"
+     ],
+     [
+      "poster.call_to_action",
+      "present"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "public-sector",
+  "turns": [
+   {
+    "say": "Birmingham City Council notice: bin collection days change from Monday 4 January 2027 across Moseley and Kings Heath",
+    "expect": [
+     [
+      "poster.template",
+      "eq",
+      "government"
+     ],
+     [
+      "poster.organisation_name",
+      "contains",
+      "Birmingham City Council"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "write-copy",
+  "setup": {
+   "template": "modern",
+   "event_title": "Clay Basics",
+   "date": "2027-03-14",
+   "time": "10:00",
+   "location": "Digbeth Arts Hub"
+  },
+  "turns": [
+   {
+    "say": "write a short description for me",
+    "expect": [
+     [
+      "poster.event_description",
+      "min_len",
+      20
+     ],
+     [
+      "poster.date",
+      "eq",
+      "2027-03-14"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "export",
+  "setup": {
+   "template": "minimal",
+   "event_title": "X",
+   "date": "2027-03-14",
+   "time": "10:00",
+   "location": "Y"
+  },
+  "turns": [
+   {
+    "say": "looks great, download it",
+    "expect": [
+     [
+      "action",
+      "eq",
+      "export"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "reset",
+  "setup": {
+   "template": "minimal",
+   "event_title": "X"
+  },
+  "turns": [
+   {
+    "say": "let's start again with a new poster",
+    "expect": [
+     [
+      "poster",
+      "eq",
+      {}
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "named-colours",
+  "setup": {
+   "template": "corporate",
+   "event_title": "Careers Fair",
+   "date": "2027-03-14",
+   "time": "10:00",
+   "location": "NTU"
+  },
+  "turns": [
+   {
+    "say": "use navy and gold colours",
+    "expect": [
+     [
+      "poster.colour_scheme",
+      "present"
+     ],
+     [
+      "poster.template",
+      "eq",
+      "corporate"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "time-range-casual",
+  "setup": {
+   "template": "minimal",
+   "event_title": "Spring Fair",
+   "date": "2027-04-10",
+   "location": "Cannon Hill Park"
+  },
+  "turns": [
+   {
+    "say": "it runs from 10 till 4",
+    "expect": [
+     [
+      "poster.time",
+      "eq",
+      "10:00"
+     ],
+     [
+      "poster.end_time",
+      "eq",
+      "16:00"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "phone-cta",
+  "setup": {
+   "template": "minimal",
+   "event_title": "Spring Fair",
+   "date": "2027-04-10",
+   "time": "10:00",
+   "location": "Cannon Hill Park"
+  },
+  "turns": [
+   {
+    "say": "people should call 0121 622 6668 to book a stall",
+    "expect": [
+     [
+      "poster.cta_phone",
+      "present"
+     ],
+     [
+      "poster.call_to_action",
+      "present"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "organiser-not-title",
+  "turns": [
+   {
+    "say": "Moseley Folk presents an acoustic evening, Saturday 13 March 2027 at 7.30pm, St Mary's Church",
+    "expect": [
+     [
+      "poster.organisation_name",
+      "contains",
+      "Moseley Folk"
+     ],
+     [
+      "poster.time",
+      "eq",
+      "19:30"
+     ],
+     [
+      "poster.event_title",
+      "not_contains",
+      "presents"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "multi-day",
+  "turns": [
+   {
+    "say": "Digbeth Dining Club weekend market, 12 to 14 March 2027, 12pm to 10pm, Lower Trinity Street",
+    "expect": [
+     [
+      "poster.date",
+      "eq",
+      "2027-03-12"
+     ],
+     [
+      "poster.end_date",
+      "eq",
+      "2027-03-14"
+     ],
+     [
+      "poster.time",
+      "eq",
+      "12:00"
+     ],
+     [
+      "poster.end_time",
+      "eq",
+      "22:00"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "move-title-top",
+  "why": "user: title should be movable, not only resizable",
+  "setup": {
+   "template": "modern",
+   "event_title": "Clay Basics",
+   "date": "2027-03-14",
+   "time": "10:00",
+   "location": "Digbeth Arts Hub",
+   "call_to_action": "Book",
+   "cta_url": "https://clay.example.com"
+  },
+  "turns": [
+   {
+    "say": "can you move the title up to the top of the page",
+    "expect": [
+     [
+      "poster.elements.title.place",
+      "in",
+      [
+       "top",
+       "top-left",
+       "top-center",
+       "top-right"
+      ]
+     ],
+     [
+      "poster.event_title",
+      "eq",
+      "Clay Basics"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "centre-title",
+  "setup": {
+   "template": "modern",
+   "event_title": "Clay Basics",
+   "date": "2027-03-14",
+   "time": "10:00",
+   "location": "Digbeth Arts Hub",
+   "call_to_action": "Book",
+   "cta_url": "https://clay.example.com"
+  },
+  "turns": [
+   {
+    "say": "centre the title",
+    "expect": [
+     [
+      "poster.elements.title.align",
+      "eq",
+      "center"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "selected-bigger",
+  "why": "click-to-select + deictic reference",
+  "setup": {
+   "template": "modern",
+   "event_title": "Clay Basics",
+   "date": "2027-03-14",
+   "time": "10:00",
+   "location": "Digbeth Arts Hub",
+   "call_to_action": "Book",
+   "cta_url": "https://clay.example.com"
+  },
+  "turns": [
+   {
+    "say": "make this a lot bigger",
+    "selected": "venue",
+    "expect": [
+     [
+      "poster.elements.venue.scale",
+      "gt",
+      1.2
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "nudge-left",
+  "setup": {
+   "template": "modern",
+   "event_title": "Clay Basics",
+   "date": "2027-03-14",
+   "time": "10:00",
+   "location": "Digbeth Arts Hub",
+   "call_to_action": "Book",
+   "cta_url": "https://clay.example.com"
+  },
+  "turns": [
+   {
+    "say": "nudge the button a little to the left",
+    "expect": [
+     [
+      "poster.elements.cta.dx",
+      "matches",
+      "^-"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "badge",
+  "setup": {
+   "template": "modern",
+   "event_title": "Clay Basics",
+   "date": "2027-03-14",
+   "time": "10:00",
+   "location": "Digbeth Arts Hub",
+   "call_to_action": "Book",
+   "cta_url": "https://clay.example.com"
+  },
+  "turns": [
+   {
+    "say": "add a sticker saying FREE ENTRY in the corner",
+    "expect": [
+     [
+      "poster",
+      "contains",
+      "FREE ENTRY"
+     ],
+     [
+      "poster",
+      "contains",
+      "badge"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "qr-to-booking",
+  "setup": {
+   "template": "modern",
+   "event_title": "Clay Basics",
+   "date": "2027-03-14",
+   "time": "10:00",
+   "location": "Digbeth Arts Hub",
+   "call_to_action": "Book",
+   "cta_url": "https://clay.example.com"
+  },
+  "turns": [
+   {
+    "say": "put a QR code on it that goes to the booking page",
+    "expect": [
+     [
+      "poster",
+      "contains",
+      "'qr'"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "palette-by-name",
+  "setup": {
+   "template": "modern",
+   "event_title": "Clay Basics",
+   "date": "2027-03-14",
+   "time": "10:00",
+   "location": "Digbeth Arts Hub",
+   "call_to_action": "Book",
+   "cta_url": "https://clay.example.com"
+  },
+  "turns": [
+   {
+    "say": "try the forest colours",
+    "expect": [
+     [
+      "poster.palette",
+      "eq",
+      "forest"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "preset-by-label",
+  "setup": {
+   "template": "modern",
+   "event_title": "Clay Basics",
+   "date": "2027-03-14",
+   "time": "10:00",
+   "location": "Digbeth Arts Hub",
+   "call_to_action": "Book",
+   "cta_url": "https://clay.example.com"
+  },
+  "turns": [
+   {
+    "say": "switch to the festival look",
+    "expect": [
+     [
+      "poster.template",
+      "eq",
+      "festival"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "font-by-name",
+  "setup": {
+   "template": "modern",
+   "event_title": "Clay Basics",
+   "date": "2027-03-14",
+   "time": "10:00",
+   "location": "Digbeth Arts Hub",
+   "call_to_action": "Book",
+   "cta_url": "https://clay.example.com"
+  },
+  "turns": [
+   {
+    "say": "set the title in Playfair Display",
+    "expect": [
+     [
+      "poster",
+      "contains",
+      "Playfair Display"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "gradient-bg",
+  "setup": {
+   "template": "modern",
+   "event_title": "Clay Basics",
+   "date": "2027-03-14",
+   "time": "10:00",
+   "location": "Digbeth Arts Hub",
+   "call_to_action": "Book",
+   "cta_url": "https://clay.example.com"
+  },
+  "turns": [
+   {
+    "say": "give it a sunset gradient background, orange to pink",
+    "expect": [
+     [
+      "poster.background.gradient",
+      "present"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "hide-element",
+  "setup": {
+   "template": "modern",
+   "event_title": "Clay Basics",
+   "date": "2027-03-14",
+   "time": "10:00",
+   "location": "Digbeth Arts Hub",
+   "call_to_action": "Book",
+   "cta_url": "https://clay.example.com"
+  },
+  "turns": [
+   {
+    "say": "get rid of the button",
+    "expect": [
+     [
+      "poster",
+      "not_contains",
+      "clay.example.com"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "lock-then-edit",
+  "setup": {
+   "template": "modern",
+   "event_title": "Clay Basics",
+   "date": "2027-03-14",
+   "time": "10:00",
+   "location": "Digbeth Arts Hub",
+   "call_to_action": "Book",
+   "cta_url": "https://clay.example.com",
+   "elements": {
+    "title": {
+     "locked": true
+    }
+   }
+  },
+  "turns": [
+   {
+    "say": "make the title red",
+    "expect": [
+     [
+      "poster.elements.title",
+      "not_contains",
+      "colour"
+     ],
+     [
+      "reply",
+      "contains",
+      "lock"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "menu-build",
+  "why": "menus are top priority for the design company",
+  "turns": [
+   {
+    "say": "I need a dinner menu for The Old Mill. Starters: soup of the day £6.50, burrata £9. Mains: pan-fried hake £21, lamb rump £24.",
+    "expect": [
+     [
+      "poster.kind",
+      "eq",
+      "menu"
+     ],
+     [
+      "poster.menu.sections",
+      "min_len",
+      60
+     ],
+     [
+      "poster",
+      "contains",
+      "21"
+     ],
+     [
+      "poster",
+      "contains",
+      "hake"
+     ],
+     [
+      "missing",
+      "eq",
+      []
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "menu-edit",
+  "setup": {
+   "kind": "menu",
+   "template": "menu_classic",
+   "organisation_name": "The Old Mill",
+   "menu": {
+    "sections": [
+     {
+      "name": "Starters",
+      "items": [
+       {
+        "name": "Soup of the day",
+        "price": "6.50"
+       },
+       {
+        "name": "Burrata",
+        "price": "9"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "turns": [
+   {
+    "say": "the burrata is now £10 and mark it vegetarian",
+    "expect": [
+     [
+      "poster",
+      "contains",
+      "'10'"
+     ],
+     [
+      "poster",
+      "contains",
+      "'v'"
+     ]
+    ]
+   },
+   {
+    "say": "add a Desserts section with sticky toffee pudding at £7",
+    "expect": [
+     [
+      "poster",
+      "contains",
+      "Desserts"
+     ],
+     [
+      "poster",
+      "contains",
+      "toffee"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "menu-no-invented-prices",
+  "setup": {
+   "kind": "menu",
+   "template": "menu_classic",
+   "menu": {
+    "sections": []
+   }
+  },
+  "turns": [
+   {
+    "say": "add chips and onion rings to the sides",
+    "expect": [
+     [
+      "poster",
+      "contains",
+      "onion"
+     ],
+     [
+      "poster",
+      "not_contains",
+      "£"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "help",
+  "turns": [
+   {
+    "say": "what can you do?",
+    "expect": [
+     [
+      "intent",
+      "eq",
+      "help"
+     ],
+     [
+      "reply",
+      "contains",
+      "QR"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "undo",
+  "setup": {
+   "template": "modern",
+   "event_title": "Clay Basics",
+   "date": "2027-03-14",
+   "time": "10:00",
+   "location": "Digbeth Arts Hub",
+   "call_to_action": "Book",
+   "cta_url": "https://clay.example.com"
+  },
+  "turns": [
+   {
+    "say": "undo that",
+    "expect": [
+     [
+      "action",
+      "eq",
+      "undo"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "import-intent",
+  "setup": {
+   "template": "modern",
+   "event_title": "Clay Basics",
+   "date": "2027-03-14",
+   "time": "10:00",
+   "location": "Digbeth Arts Hub",
+   "call_to_action": "Book",
+   "cta_url": "https://clay.example.com"
+  },
+  "turns": [
+   {
+    "say": "turn this into something I can edit",
+    "pending_import": true,
+    "expect": [
+     [
+      "action",
+      "eq",
+      "import:rebuild"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "import-background",
+  "setup": {
+   "template": "modern",
+   "event_title": "Clay Basics",
+   "date": "2027-03-14",
+   "time": "10:00",
+   "location": "Digbeth Arts Hub",
+   "call_to_action": "Book",
+   "cta_url": "https://clay.example.com"
+  },
+  "turns": [
+   {
+    "say": "use the photo behind everything",
+    "pending_import": true,
+    "expect": [
+     [
+      "action",
+      "eq",
+      "import:background"
+     ]
+    ]
+   }
+  ]
+ }
 ]

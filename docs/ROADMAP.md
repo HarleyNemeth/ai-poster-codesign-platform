@@ -35,17 +35,20 @@ This is the working checklist for [`EVOLUTION_PLAN.md`](EVOLUTION_PLAN.md), appr
 ## M1: Foundations
 - [ ] Monorepo layout (`apps/web`, `apps/api`, `packages/schema`)
 - [x] ADR-002: conversation engine (single grounded turn)
-- [ ] ADR-003: Design Document schema; ADR-004: print pipeline
+- [x] ADR-003: design document + catalogue + AI-controlled tools; ADR-004: reference-image import
+- [ ] ADR-005: print pipeline
+- [x] Design document v1: content, design axes, background, per-element overrides, custom elements, menus (`catalog.json` + `design_ops.py`)
 - [ ] Design Document JSON Schema v1, with generated Pydantic and TS types
 - [ ] Tooling: ruff, mypy, TS strict mode, pre-commit, licence allow-list check
 - [x] LLM router (quotas, cooldowns, auth/retired-model benching) and conversation eval harness (`tests/eval/`, 20 scenarios)
 - [ ] **Spike:** one real the design company menu, hand-built as a Design Document, rendered to SVG and a PDF with bleed, then test-printed
 
 ## M2: Menu co-design MVP
-- [ ] Menu layout recipes (A4/A3, 1–2 columns, sections, prices, dietary icons)
-- [ ] SVG editor: select, move, edit text, lock, undo/redo, layers panel
+- [x] Menu layout recipes (classic, columns, modern; 4 menu presets; sections, prices with leaders, dietary tags + legend, grow-to-fill)
+- [x] Direct manipulation on the HTML renderer: click to select, drag, double-click edit, arrow nudge, lock, undo/redo
+- [ ] SVG editor and layers panel
 - [x] Refine fixed via validated content/style changes (TC-08, TC-09, TC-16 pass). The interim contract is ADR-002
-- [ ] Chat produces typed ops on Design Document element ids
+- [x] Chat produces typed ops on element ids (`elements`/`add`/`remove`/`menu`/`background`), validated and grounded
 - [ ] Brand kit (OFL fonts, colours, logo)
 - [ ] Accessibility validator over all pairs and minimum sizes
 
@@ -60,11 +63,13 @@ This is the working checklist for [`EVOLUTION_PLAN.md`](EVOLUTION_PLAN.md), appr
 ## M4: Posters, flyers and banners
 - [x] User-adjustable page set-up: A6–A1, DL, square, roller banner 850×2000 mm, 3×1 m, custom; orientation, bleed, safe margin, DPI
 - [ ] Business card, pavement sign, exhibition panel presets; large-format DPI rules
+- [x] Designs reflow to any page size (relative units; banner grid); every preset is checked on A4 and 3×1 m
 - [ ] "Resize to format", keeping hierarchy and brand
 
 ## M5: Reference image import
-- [ ] Browser OCR → text elements; inpainting to clean the background plate
-- [ ] Click-to-isolate segmentation → image elements; palette extraction
+- [x] Browser OCR → positioned text elements; inpainting to clean the background plate (Tesseract.js, ADR-004)
+- [x] Object cut-outs on flat backgrounds → image elements; colour extraction
+- [ ] Click-to-isolate segmentation (SAM) for photos; LaMa inpainting
 - [ ] VLM layout proposal; review wizard to confirm each element
 
 ## M6: Polish and research
