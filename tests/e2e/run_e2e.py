@@ -24,6 +24,8 @@ def assistant_msgs(page):
 
 
 def send(page, text, wait_for_reply=True, timeout=60000):
+    if MODE == "live":
+        time.sleep(4.5)  # stay under the production per-client limit (15 requests/minute)
     before = page.locator(".msg--assistant").count()
     page.fill("#msgInput", text)
     page.press("#msgInput", "Enter")

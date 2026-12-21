@@ -22,6 +22,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - R6: the empty brand bar and the placeholder alert banner are hidden.
 - R8: the "add details" tip appeared after details were added.
 - The in-memory PNG store is now capped (20 entries, 8 MB each).
+- Live 502 "busy or slow": the router now fails over when a model returns invalid JSON, a JSON-mode 400/422 or a 404. Auth and other provider-level errors skip to the next provider.
 
 ## [0.0.2]: 2026-12-20
 ### Changed

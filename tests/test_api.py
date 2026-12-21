@@ -355,3 +355,40 @@ def test_png_store_is_bounded(client, monkeypatch):
     for _ in range(5):
         assert client.post("/store-png", json={"data_url": "data:image/png;base64,iVBORw0KGgo="}).status_code == 200
     assert len(main.PNG_STORE) == 3
+
+
+def test_invalid_json_or_json_mode_failure_tries_next_model(client, monkeypatch):
+    calls = []
+
+    class Groq:
+        def complete(self, payload):
+            calls.append(payload["model"])
+            if payload["model"] == "m1":
+                return "Sure! Here is your poster plan."       # not JSON
+            if payload["model"] == "m2":
+                raise main.LLMError(400, 'LLM HTTP 400: {"error":{"code":"json_validate_failed"}}')
+            return '{"template_suggestion": "minimal"}'
+
+    monkeypatch.setenv("GROQ_API_KEY", "g")
+    monkeypatch.setenv("GROQ_MODELS", "m1,m2,m3")
+    main._preset_clients["groq"] = Groq()
+    assert gen(client, "meetup").json()["template_suggestion"] == "minimal"
+    assert calls == ["m1", "m2", "m3"]
+
+
+def test_provider_auth_error_skips_to_next_provider(client, monkeypatch):
+    calls = []
+
+    class Groq:
+        def complete(self, payload):
+            calls.append(("groq", payload["model"]))
+            raise main.LLMError(401, "invalid api key")
+
+    monkeypatch.setenv("GROQ_API_KEY", "g")
+    monkeypatch.setenv("GROQ_MODELS", "m1,m2")
+    monkeypatch.setenv("LLM_API_KEY", "k")
+    monkeypatch.setattr(main, "FALLBACK_MODELS", [])
+    main._preset_clients["groq"] = Groq()
+    monkeypatch.setattr(main, "get_llm", lambda: FakeLLM({"template_suggestion": "modern"}))
+    assert gen(client, "meetup").json()["template_suggestion"] == "modern"
+    assert calls == [("groq", "m1")]  # rest of the failing provider skipped

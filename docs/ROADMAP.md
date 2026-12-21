@@ -14,7 +14,8 @@ This is the working checklist for [`EVOLUTION_PLAN.md`](EVOLUTION_PLAN.md), appr
 - Everything is **zero-cost**, with an open-weight model as the default.
 
 ## Discovery (with the design company, no code)
-- [ ] Print spec sheet: file format (PDF/X-1a / X-4 / plain PDF), CMYK profile, press or RIP, bleed, safe zone
+- [x] Public desk research (local notes). Their published spec is PDF only, 300 dpi, 3 mm bleed and cut marks; **PNG isn't accepted**
+- [ ] Print spec sheet details not public: PDF/X flavour, CMYK profile, litho vs digital, safe zone (deferred; the user will provide these later)
 - [ ] 5–10 anonymised past jobs (menus, posters, banners), including the AI reference images clients brought in
 - [ ] Common banner sizes, materials and viewing distances
 - [ ] Permission to name the design company in the portfolio; choose a product name
@@ -51,10 +52,10 @@ This is the working checklist for [`EVOLUTION_PLAN.md`](EVOLUTION_PLAN.md), appr
 - [ ] Optional CMYK with ICC output intent (redistributable profile)
 - [ ] Preflight report (effective DPI, safe zone, overset text, fonts)
 - [ ] Golden-file PDF tests and veraPDF in CI
-- [ ] Real print accepted by the design company
+- [ ] Meets the design company's published spec (PDF, 300 dpi, 3 mm bleed, cut marks), and a real print is accepted by the design company
 
 ## M4: Posters, flyers and banners
-- [ ] Size presets A5–A1, DL, roller banner 850×2000 mm, 3×1 m; large-format DPI rules
+- [ ] Size presets A5–A1, DL, business card, roller banner 850×2000 mm, 3×1 m, pavement sign, exhibition panel; large-format DPI rules
 - [ ] "Resize to format", keeping hierarchy and brand
 
 ## M5: Reference image import

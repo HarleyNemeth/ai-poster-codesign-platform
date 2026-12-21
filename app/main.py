@@ -350,13 +350,21 @@ def call_llm(providers: List[Provider], system_prompt: str, user_text: str, max_
                 continue
             try:
                 return parse_json_strict(p.client.complete({**payload, "model": model}))
+            except ValueError as e:
+                # The model answered, but not with a JSON object: another model may do better.
+                last_error = LLMError(502, f"{p.name}/{model} returned invalid JSON: {e}")
+                log.warning("%s", last_error)
+                continue
             except LLMError as e:
-                if e.status_code not in RETRYABLE_STATUS:
-                    raise
+                last_error = e
+                msg = str(e)
+                log.warning("%s/%s failed (%s %s)", p.name, model, e.status_code, msg[:200])
                 if e.status_code == 429:
                     _cooldown_until[(p.name, model)] = time.time() + COOLDOWN_SECONDS
-                last_error = e
-                log.warning("%s/%s failed (%s %s); trying next", p.name, model, e.status_code, str(e)[:120])
+                if (e.status_code in RETRYABLE_STATUS or e.status_code == 404
+                        or (e.status_code in (400, 422) and "json" in msg.lower())):
+                    continue  # model-specific: overloaded, quota, unknown model, or failed JSON mode
+                break  # provider-level (bad key, unsupported parameter): skip to the next provider
     raise last_error or LLMError(429, "All models are cooling down after hitting their quota")
 
 

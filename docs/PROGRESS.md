@@ -2,6 +2,18 @@
 
 Newest entries first. Each entry gives the date, the milestone, what changed and why, and the evidence (tests, screenshots, live checks).
 
+## 2026-12-21: M0 live verification and the design company research
+- **Live (commit 595c5a0):**
+  - `/health` shows the chain groq, then cloudflare, then custom (Gemini). Groq answers in about 1.2 s.
+  - `check_renderer.py` against production passes everything: 12 template/viewport checks, empty states, and the export at 2382×3369 px.
+  - Live FYP E2E: 15/19 pass. The 3 known refine cases fail as expected. **TC-10 failed** with "busy or slow" (HTTP 502). A direct probe of the same request then succeeded every time with the correct CTA. The 502 came from the router treating a provider's invalid-JSON or JSON-mode 4xx reply as final.
+- **Fix:**
+  - The router now tries the next model on invalid JSON, a JSON-mode 400/422 or a 404.
+  - On auth or unsupported-parameter errors it skips to the next provider.
+  - pytest: 35 passed.
+  - The live E2E now paces itself under the 15/minute per-client limit.
+- **the design company:** public desk research is in local notes. Key finding: they accept **PDF only (300 dpi, 3 mm bleed, cut marks)**, so the PDF export (M3) is required for real use.
+
 ## 2026-12-21: M0 stabilisation
 - **What:**
   - Renderer: a fixed A4 page scaled to fit, contrast enforced on every text pair, empty sections hidden, the tip timing fixed, and a higher-resolution export.
