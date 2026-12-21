@@ -2,6 +2,16 @@
 
 Newest entries first. Each entry gives the date, the milestone, what changed and why, and the evidence (tests, screenshots, live checks).
 
+## 2026-12-21: M1 verified live (19e1cea)
+- **Deploy:** CI passed for 19e1cea but Render didn't auto-deploy (757c25c had been skipped for failing CI: TC-13 was flaky). Deployed manually from the Render dashboard; `/health` reports `19e1cea`.
+- **Live results:**
+  - Renderer check: pass. Export 2551×3578.
+  - `check_designs.py`: no failures.
+  - FYP browser E2E with the real model: **21/21**.
+  - Co-design suite with the real model: **19/20**. CD-02b expected the stub's exact red, but the live model picked another red (#d93838). The assertion now accepts any clear red.
+  - **Import rebuild on live took 12.5 s** (cold Tesseract download from the CDN), and every field was read correctly.
+  - Conversation eval: **88/89**. The miss was a generic first line taken as the title once ("Pottery Workshop"); 3/3 reruns pass, so it's model variance.
+
 ## 2026-12-21: Design catalogue, AI-controlled tools, menus and image import (M1/M2/M5)
 - **Why:** user feedback on the live 27ab288 build:
   - the title could only be resized, not moved or centred;
