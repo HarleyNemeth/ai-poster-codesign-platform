@@ -3,7 +3,11 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
+### Security
+- `/img-proxy` is hardened against DNS rebinding (the connection is pinned to the address that passed the public-IP check), serves raster images only (confirmed by file signature, so SVG with script is refused), adds `nosniff` and a sandboxing CSP, and streams with a 5 MB cap.
+
 ### Added
+- README screenshots and `tests/e2e/make_screenshots.py`, which regenerates them from a running app.
 - **Print pipeline** ([ADR-005](docs/adr/005-print-pipeline.md)):
   - `POST /print/pdf` builds the print PDF on the server from a browser snapshot: vector, searchable text with embedded Google Fonts, set exactly where the editor shows it, on a 300 dpi art layer.
   - **CMYK mode (the default):** a FOGRA39 conversion, K-only black text, crop marks in the registration colour, and PDF/X-4 structure (OutputIntent with the embedded profile, XMP, TrimBox/BleedBox).

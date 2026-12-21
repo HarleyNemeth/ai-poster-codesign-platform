@@ -15,7 +15,7 @@ This is the working checklist for [`EVOLUTION_PLAN.md`](EVOLUTION_PLAN.md), appr
 
 ## Discovery (with the design company, no code)
 - [x] Public desk research (kept locally). Their published spec is PDF only, 300 dpi, 3 mm bleed and cut marks; **PNG isn't accepted**
-- [ ] Print spec sheet details not public: PDF/X flavour, CMYK profile, litho vs digital, safe zone (deferred; the user will provide these later)
+- [ ] Print spec sheet details not public: PDF/X flavour, CMYK profile, litho vs digital, safe zone (deferred until the studio shares them)
 - [ ] 5–10 anonymised past jobs (menus, posters, banners), including the AI reference images clients brought in
 - [ ] Common banner sizes, materials and viewing distances
 - [x] The partner is referred to publicly only as "a graphic design company"

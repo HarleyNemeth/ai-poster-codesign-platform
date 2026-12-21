@@ -2,6 +2,14 @@
 
 Newest entries first. Each entry gives the date, the milestone, what changed and why, and the evidence (tests, screenshots, live checks).
 
+## 2026-12-21: Public release review
+- **External review** of the public repository: no secrets in files or history, all tests green, live app loads. Findings acted on:
+  - **Image proxy hardened.** The SSRF check resolved the host, then the HTTP client resolved it again, leaving a DNS-rebinding window. A custom network backend now validates and connects to the same address in one step, keeping TLS hostname checks. The proxy also served any `image/*`, including SVG, which can carry script, from the app's own origin. It now serves only PNG, JPEG, GIF or WebP, confirmed by file signature, with `nosniff` and a sandboxing CSP. The body is streamed with a hard 5 MB cap.
+  - **Tests:** 4 new tests (rebinding, SVG/HTML rejection, safe headers, size cap), giving 110. A real HTTPS image still loads; `127.0.0.1` is refused.
+  - **README:** screenshots added (`docs/images/`, produced by `tests/e2e/make_screenshots.py` against the live site), and a "How it was built" section stating the dissertation's status and how an AI coding agent was used in the refactor.
+  - **Notes tidied:** `EVOLUTION_PLAN.md` is marked as the pre-refactor plan, with its open questions brought up to date, and the logs no longer refer to "the user".
+  - **History:** the partner studio's name and the student number are removed from all commits, and commit emails moved to the GitHub no-reply address.
+
 ## 2026-12-21: Public release preparation (639294d + cleanup)
 - **Live re-check:** the co-design suite with the real model scored **20/20** after the selection-colour fix (CD-02b now passes: "Coloured the venue #c0392b").
 - **Cleanup:**
@@ -109,7 +117,7 @@ Newest entries first. Each entry gives the date, the milestone, what changed and
   - "next Friday" was stored literally;
   - fields couldn't be removed.
 
-  The user also asked for print settings that can be changed on the site (not only the design company's), a sleeker site and better templates.
+  Further requirements: print settings that can be changed on the site (not only the design company's), a sleeker site and better templates.
 - **What:**
   - The `/chat` single-turn engine, where the server validates and grounds everything ([ADR-002](adr/002-conversation-engine.md)).
   - A new UI and six rebuilt designs.

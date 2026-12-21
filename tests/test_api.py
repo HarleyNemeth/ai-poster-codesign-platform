@@ -322,3 +322,51 @@ def test_provider_auth_error_skips_to_next_provider(client, monkeypatch):
     assert calls == [("groq", "m1")]  # rest of the failing provider skipped
     assert gen(client, "meetup").status_code == 200
     assert calls == [("groq", "m1")]  # a rejected key benches the whole provider on later requests too
+
+
+# ---------- image proxy hardening ----------
+
+PUBLIC = [(2, 1, 6, "", ("93.184.216.34", 443))]
+PRIVATE = [(2, 1, 6, "", ("127.0.0.1", 443))]
+
+
+def test_img_proxy_pins_the_checked_address_against_dns_rebinding(client, monkeypatch):
+    """The first lookup (the check) says public, the next says 127.0.0.1: the connection must never go internal."""
+    answers = iter([PUBLIC, PRIVATE, PRIVATE, PRIVATE])
+    monkeypatch.setattr(main.socket, "getaddrinfo", lambda *a, **k: next(answers))
+    attempted = []
+
+    def fake_connect(self, host, port, **kw):
+        attempted.append(host)
+        raise main.httpcore.ConnectError("blocked in test")
+    monkeypatch.setattr(main.httpcore.SyncBackend, "connect_tcp", fake_connect)
+    r = client.get("/img-proxy", params={"url": "https://rebind.example/a.png"})
+    assert r.status_code == 502
+    assert "127.0.0.1" not in attempted and attempted == []
+
+
+def _proxy_serving(monkeypatch, body: bytes, ctype="image/png"):
+    monkeypatch.setattr(main.socket, "getaddrinfo", lambda *a, **k: PUBLIC)
+    monkeypatch.setattr(main, "_PublicOnlyTransport",
+                        lambda: main.httpx.MockTransport(lambda req: main.httpx.Response(200, content=body,
+                                                                                         headers={"content-type": ctype})))
+
+
+def test_img_proxy_serves_raster_images_with_safe_headers(client, monkeypatch):
+    png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
+    _proxy_serving(monkeypatch, png, "application/octet-stream")
+    r = client.get("/img-proxy", params={"url": "https://img.example/a"})
+    assert r.status_code == 200 and r.headers["content-type"] == "image/png" and r.content == png
+    assert r.headers["x-content-type-options"] == "nosniff" and "sandbox" in r.headers["content-security-policy"]
+
+
+def test_img_proxy_rejects_svg_and_html(client, monkeypatch):
+    for body, ctype in ((b'<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>', "image/svg+xml"),
+                        (b"<html><script>alert(1)</script></html>", "image/png")):
+        _proxy_serving(monkeypatch, body, ctype)
+        assert client.get("/img-proxy", params={"url": "https://img.example/a"}).status_code == 415
+
+
+def test_img_proxy_caps_the_download(client, monkeypatch):
+    _proxy_serving(monkeypatch, b"\xff\xd8\xff" + b"\x00" * (main.MAX_IMAGE_BYTES + 10), "image/jpeg")
+    assert client.get("/img-proxy", params={"url": "https://img.example/a.jpg"}).status_code == 413

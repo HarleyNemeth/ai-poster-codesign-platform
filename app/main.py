@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Dict, List, Literal, Optional
 from urllib.parse import urlparse
 
+import httpcore
 import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -544,57 +545,133 @@ def poster_html():
 
 
 # Img proxy (lets html2canvas capture external images without CORS taint)
+# SSRF defences:
+#  - only http(s) URLs whose host resolves exclusively to public addresses;
+#  - the address that was checked is the address connected to (a custom network backend resolves, validates and
+#    connects in one step, so a DNS answer that changes between check and connect, "DNS rebinding", can't reach
+#    an internal service). TLS still verifies the certificate against the real hostname;
+#  - redirects are followed manually and each hop is re-validated;
+#  - the body is streamed with a hard size cap.
+# Content defences: only raster formats, confirmed by their file signature (never SVG, which can carry script),
+# served with nosniff and a sandboxing CSP.
 
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
 MAX_REDIRECTS = 3
+IMAGE_SIGNATURES = (
+    (b"\x89PNG\r\n\x1a\n", "image/png"),
+    (b"\xff\xd8\xff", "image/jpeg"),
+    (b"GIF87a", "image/gif"),
+    (b"GIF89a", "image/gif"),
+)
+
+
+def _public_addresses(host: str, port: int) -> List[str]:
+    """Resolve host; return its addresses only if every one is public, else raise ValueError."""
+    try:
+        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except (socket.gaierror, UnicodeError) as e:
+        raise ValueError(f"cannot resolve {host}") from e
+    ips = []
+    for info in infos:
+        ip = ipaddress.ip_address(info[4][0].split("%")[0])
+        if not ip.is_global:
+            raise ValueError(f"{host} resolves to a non-public address")
+        ips.append(str(ip))
+    if not ips:
+        raise ValueError(f"cannot resolve {host}")
+    return ips
 
 
 def is_public_http_url(url: str) -> bool:
-    """True only for http(s) URLs whose host resolves exclusively to public IPs (SSRF guard)."""
+    """True only for http(s) URLs whose host resolves exclusively to public IPs (first-line SSRF check)."""
     try:
         parsed = urlparse(url)
+        port = parsed.port or (443 if parsed.scheme == "https" else 80)
     except ValueError:
         return False
     if parsed.scheme not in ("http", "https") or not parsed.hostname:
         return False
     try:
-        infos = socket.getaddrinfo(parsed.hostname, parsed.port or (443 if parsed.scheme == "https" else 80))
-    except (socket.gaierror, UnicodeError):
+        _public_addresses(parsed.hostname, port)
+    except ValueError:
         return False
-    for info in infos:
-        ip = ipaddress.ip_address(info[4][0])
-        if not ip.is_global:
-            return False
     return True
 
 
+class _PublicOnlyBackend(httpcore.NetworkBackend):
+    """Connects only to the public address it has just validated (closes the DNS-rebinding window)."""
+
+    def __init__(self):
+        self._inner = httpcore.SyncBackend()
+
+    def connect_tcp(self, host, port, timeout=None, local_address=None, socket_options=None):
+        try:
+            ip = _public_addresses(host, port)[0]
+        except ValueError as e:
+            raise httpcore.ConnectError(str(e))
+        return self._inner.connect_tcp(ip, port, timeout=timeout, local_address=local_address, socket_options=socket_options)
+
+    def connect_unix_socket(self, path, timeout=None, socket_options=None):
+        raise httpcore.ConnectError("unix sockets are not allowed")
+
+    def sleep(self, seconds):
+        self._inner.sleep(seconds)
+
+
+class _PublicOnlyTransport(httpx.HTTPTransport):
+    def __init__(self):
+        super().__init__()
+        # same TLS settings as the default transport, with the validating network backend
+        self._pool = httpcore.ConnectionPool(ssl_context=self._pool._ssl_context, network_backend=_PublicOnlyBackend())
+
+
+def sniff_image(data: bytes) -> Optional[str]:
+    for sig, mime in IMAGE_SIGNATURES:
+        if data.startswith(sig):
+            return mime
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
 @app.get("/img-proxy")
-async def img_proxy(url: str):
+def img_proxy(url: str):
     if not is_public_http_url(url):
         raise HTTPException(400, "Invalid URL")
     try:
-        async with httpx.AsyncClient(timeout=10, follow_redirects=False) as http:
+        with httpx.Client(transport=_PublicOnlyTransport(), timeout=10, follow_redirects=False,
+                          headers={"User-Agent": "poster-codesign-image-proxy/1.0"}) as http:
             current = url
             for _ in range(MAX_REDIRECTS + 1):
-                r = await http.get(current)
-                if r.is_redirect:
-                    nxt = str(r.next_request.url) if r.next_request else ""
-                    if not is_public_http_url(nxt):
-                        raise HTTPException(400, "Redirect to disallowed URL")
-                    current = nxt
-                    continue
-                break
+                with http.stream("GET", current) as r:
+                    if r.is_redirect:
+                        nxt = str(r.next_request.url) if r.next_request else ""
+                        if not is_public_http_url(nxt):
+                            raise HTTPException(400, "Redirect to disallowed URL")
+                        current = nxt
+                        continue
+                    r.raise_for_status()
+                    declared = int(r.headers.get("content-length") or 0)
+                    if declared > MAX_IMAGE_BYTES:
+                        raise HTTPException(413, "Image too large")
+                    body = bytearray()
+                    for chunk in r.iter_bytes():
+                        body.extend(chunk)
+                        if len(body) > MAX_IMAGE_BYTES:
+                            raise HTTPException(413, "Image too large")
+                    break
             else:
                 raise HTTPException(502, "Too many redirects")
-            r.raise_for_status()
-        ctype = r.headers.get("content-type", "")
-        if not ctype.startswith("image/"):
-            raise HTTPException(415, "URL is not an image")
-        if len(r.content) > MAX_IMAGE_BYTES:
-            raise HTTPException(413, "Image too large")
-        return Response(content=r.content, media_type=ctype)
     except HTTPException:
         raise
     except httpx.HTTPError as e:
         log.warning("Image proxy failed for %s: %s", url, e)
         raise HTTPException(502, "Proxy error")
+    mime = sniff_image(bytes(body[:16]))
+    if not mime:
+        raise HTTPException(415, "Only PNG, JPEG, GIF or WebP images can be used")
+    return Response(content=bytes(body), media_type=mime, headers={
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'; sandbox",
+        "Cache-Control": "private, max-age=3600",
+    })

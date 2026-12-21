@@ -10,6 +10,14 @@ It's hosted on a free tier that sleeps when idle, so the first visit can take up
 
 This project began as my BSc Computer Science dissertation (Nottingham Trent University, 2026). Since then I have been rebuilding and extending it into a tool for working designers. It is being developed with a graphic design company as its first intended user.
 
+![The editor: a conversation on the left, the live design on the right, with the title selected](docs/images/editor.png)
+
+| Rebuilding a flat reference image as an editable design | The print-ready PDF |
+|---|---|
+| ![A flat AI-style poster next to the editable design rebuilt from it](docs/images/import.png) | ![Page one of the exported CMYK PDF, with bleed, crop marks and a slug line](docs/images/print.png) |
+
+The images are produced by `tests/e2e/make_screenshots.py` from the running application.
+
 ---
 
 ## Contents
@@ -22,10 +30,11 @@ This project began as my BSc Computer Science dissertation (Nottingham Trent Uni
 6. [Technology and licences](#6-technology-and-licences)
 7. [Testing and quality](#7-testing-and-quality)
 8. [Skills demonstrated](#8-skills-demonstrated)
-9. [Known limitations](#9-known-limitations)
-10. [Roadmap](#10-roadmap)
-11. [Running locally](#11-running-locally)
-12. [Repository layout and documentation](#12-repository-layout-and-documentation)
+9. [How it was built](#9-how-it-was-built)
+10. [Known limitations](#10-known-limitations)
+11. [Roadmap](#11-roadmap)
+12. [Running locally](#12-running-locally)
+13. [Repository layout and documentation](#13-repository-layout-and-documentation)
 
 ---
 
@@ -159,7 +168,7 @@ That last goal adds requirements the dissertation scoped out:
 | Output | RGB PNG at screen resolution | Vector-text PDF with CMYK FOGRA39 and PDF/X-4 structure, bleed and crop marks. A preflight report. PNG proofs |
 | Accessibility | Checked on title and body | Every text pair, against its real backdrop (gradients, images, shapes), after every change. Also checked again in preflight against the printed pixels |
 | Front end | Wix | A standalone page served by the same API, in an editorial interface |
-| Testing | Manual test cases, Postman, JMeter | 106 unit tests, five browser suites in CI, a live conversation evaluation and an import-quality benchmark (section 7) |
+| Testing | Manual test cases, Postman, JMeter | 110 unit tests, five browser suites in CI, a live conversation evaluation and an import-quality benchmark (section 7) |
 | Engineering record | Report | Architecture Decision Records, a progress log with evidence, a changelog and a roadmap |
 
 **Against the dissertation's own test cases:**
@@ -287,7 +296,7 @@ This project does not replace a professional design suite. Its aim is the gap be
 
 | Suite | What it covers | Runs in |
 |---|---|---|
-| `tests/` (pytest, 106 tests) | Provider routing and failover, rate limits, the conversation engine, grounding rules, design operations, menus, import rebuild, PDF/X-4 structure, CMYK conversion, font embedding, preflight rules | CI |
+| `tests/` (pytest, 110 tests) | Provider routing and failover, rate limits, image-proxy defences, the conversation engine, grounding rules, design operations, menus, import rebuild, PDF/X-4 structure, CMYK conversion, font embedding, preflight rules | CI |
 | `tests/e2e/check_renderer.py` | WCAG contrast on every text pair, overflow, mobile, print-resolution export, for every template and several page formats | CI |
 | `tests/e2e/check_designs.py` | Every preset (posters and menus) on A4 and a 3 m banner, plus feature cases | CI |
 | `tests/e2e/run_e2e.py` (21 checks) | The dissertation's manual test cases, automated in a real browser | CI (stub model), live (real model) |
@@ -344,7 +353,7 @@ Full evidence is in [`docs/PROGRESS.md`](docs/PROGRESS.md).
   - CI-gated continuous deployment;
   - root-cause analysis of failures (for example the retired model service, and flaky CI on fast runners).
 - **Security and operations:**
-  - SSRF-safe image proxy;
+  - a hardened image proxy (server-side request forgery checks on every redirect, the connection pinned to the address that was checked, raster images only, a streamed size cap);
   - secrets kept out of the repository;
   - rate limiting;
   - memory-bounded processing on a 512 MB instance.
@@ -352,7 +361,23 @@ Full evidence is in [`docs/PROGRESS.md`](docs/PROGRESS.md).
 
 ---
 
-## 9. Known limitations
+## 9. How it was built
+
+**The dissertation** (2025 to 2026) was an individual, supervised project. The code in `legacy/` is exactly as submitted and is the baseline every later result is measured against.
+
+**The continued development** is built with Claude Code, Anthropic's coding agent, used as a pair programmer. Commits it contributed to carry a `Co-Authored-By` line, so its involvement is visible in the history. Most of the refactor was done in an intensive period in December 2026.
+
+My part in that work:
+- **Direction and constraints:** zero running cost, open-weight models by default, commercial-safe licences only, output a print shop will accept, and the principle carried over from the dissertation that the model returns structure, never pixels.
+- **Decisions:** choosing between the researched options at each step (for example, browser-side image processing instead of a paid GPU, and ReportLab with ICC conversion instead of headless Chrome). Each decision is recorded with its alternatives in [`docs/adr/`](docs/adr/).
+- **Testing by hand:** trying designs and AI-generated reference images on the live site, alongside the automated suites, and deciding what to fix next.
+- **Review and release:** reading each change, then committing and deploying it myself, gated by the automated suites in section 7.
+
+The decision records, the progress log and the tests exist so that every part can be explained and checked, not just shown working.
+
+---
+
+## 10. Known limitations
 
 **Print:**
 - Text is vector. Shapes, plates and pictures are part of a 300 dpi artwork layer.
@@ -375,7 +400,7 @@ Full evidence is in [`docs/PROGRESS.md`](docs/PROGRESS.md).
 
 ---
 
-## 10. Roadmap
+## 11. Roadmap
 
 The milestones are tracked in [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
@@ -398,7 +423,7 @@ The milestones are tracked in [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ---
 
-## 11. Running locally
+## 12. Running locally
 
 **Requirements:** Python 3.13, and an API key for at least one provider. Groq and Google AI Studio both have free tiers.
 
@@ -422,7 +447,7 @@ Then open http://localhost:8000. Every setting is documented in [`.env.example`]
 
 ---
 
-## 12. Repository layout and documentation
+## 13. Repository layout and documentation
 
 | Path | Contents |
 |---|---|

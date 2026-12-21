@@ -1,16 +1,18 @@
 # Project audit, market research and evolution plan (approved 2026-12-21)
 
+> This is the planning document written before the refactor began, kept as a record of the reasoning. The questions and next steps at the end show where things stood then; the current status is in [ROADMAP.md](ROADMAP.md) and [PROGRESS.md](PROGRESS.md).
+
 ## Context
 The FYP "Accessible Poster Generation Through Conversational AI Co-Design" is now live as a prototype.
 - URL: https://ai-poster-codesign.onrender.com
 - Repo: `Projects/01-Active/AI-Poster-CoDesign-Platform`
 - Current results: 16/19 FYP test cases pass live. All failures are the refine cases. See `docs/ASSESSMENT.md`.
 
-Harley wants it to become two things:
+The goal is for it to become two things:
 1. A portfolio showcase for employability.
 2. A real co-design tool for graphic designers, validated at a graphic design company.
 
-**Constraints confirmed with the user:**
+**Constraints (set at the outset):**
 - **Hosting:** hosted publicly and free for anyone to use. Quotas are acceptable if daily capacity stays useful. Find workarounds rather than paying.
 - **Core principle (from the dissertation):** the LLM produces **code or structure (HTML), not pixels**. Every element stays isolated, so it can be edited individually and kept consistent.
 - **LLM:** an open-weight model by default. Proprietary providers (e.g. Gemini) are optional plug-ins only.
@@ -296,15 +298,15 @@ A PR template with a checklist enforces the same rule.
 
 ---
 
-## Clarifying questions (open; answers refine M2 and M3)
+## Open questions at planning time (status as of the public release)
 1. **Print spec:** which file format do they want (PDF/X-1a, X-4 or plain PDF)? Which CMYK profile and press or RIP (e.g. FOGRA39/51)? What bleed and safe zone? Can they share their spec sheet?
 2. **Typical jobs:** can we get 5–10 past jobs (menus, posters, banners), anonymised? We'd use the briefs, the AI references clients brought in, and the final artwork as the benchmark and eval set. Is client consent needed?
 3. **Users:** is the public tool for any designer, or the design company's designers first? Are accounts or saved projects in the cloud needed, or is local plus file export enough for the MVP?
 4. **Banners:** which sizes and materials are the most common, and how far away are they viewed? This sets the DPI rules.
 5. **Name and branding** for the product, and how to refer to the design company publicly (decided: only as "a graphic design company").
-6. **Retry Groq signup** (it gives open-weight models with about 1,000 requests/day). Also try a free Cloudflare account, which would be the second provider and could host the frontend.
+6. **Free open-weight providers:** resolved. Groq is the primary provider and Cloudflare Workers AI the second, both serving open-weight models ([ADR-001](adr/001-llm-provider-router.md)).
 
-## Recommended next steps (in order, after approval)
+## Next steps as planned (M0 to M3 are now complete; see the roadmap)
 1. **Discovery (no code):** gather the design company's spec sheet and 5–10 sample jobs; answer the questions above.
 2. **M0 stabilisation batch:** a small, low-risk change that fixes the live accessibility and layout defects, adds rate limiting and the open-weight providers, and tags `v0.1-prototype`. The portfolio stays credible while the rebuild happens.
 3. **M1 spike on the riskiest part, the print pipeline:**
