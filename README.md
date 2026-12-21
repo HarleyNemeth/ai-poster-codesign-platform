@@ -30,9 +30,13 @@ The code exactly as submitted is in [`legacy/`](legacy/). Later versions are mea
   - Later edits work in words: "the burrata is now £10", "move the hake to specials".
   - **Prices are never invented.** Any price you didn't type is left blank and flagged.
 - **Import a reference image** ([ADR-004](docs/adr/004-reference-image-import.md)). Use the paperclip, drag and drop, or paste. Then choose:
-  - **Rebuild as an editable design.** In-browser OCR turns the text into positioned, editable elements. Text is cleaned out of the background, and objects such as shapes are cut out as separate pieces. The AI labels the title, date, venue and button from the text only.
+  - **Rebuild as an editable design.**
+    - A text detector (PaddleOCR PP-OCRv5, in the browser) finds every line, including display and script type, and Tesseract reads it.
+    - Text, glows and plates are masked letter by letter. The background is rebuilt with exact fills on flat artwork and the MI-GAN inpainting model on textures.
+    - Buttons, labels and round stickers come back as editable filled text or badges. Decorative lettering it can't read is kept as a picture until you tell it the words.
+    - The AI labels the title, date, venue and button from the text only. "Show the original image" lets you compare.
   - Or use the image as a **background**, a **picture** or a **logo**.
-  - Images stay in your browser (IndexedDB). The server never receives them.
+  - Uploaded images stay in your browser (IndexedDB) and are never sent during import. Only the print PDF step sends the rendered page, and nothing is stored.
 - **The model proposes, the code decides** ([ADR-002](docs/adr/002-conversation-engine.md)). The model returns structured JSON only, then the server:
   - validates every field: ISO dates, 24 h times, length caps, colour hex codes;
   - rejects links, emails and phone numbers that the user never typed;
@@ -40,9 +44,12 @@ The code exactly as submitted is in [`legacy/`](legacy/). Later versions are mea
   - writes the reply itself, so "Updated the venue" is only said when the venue changed.
 - **Page set-up is yours.** Choose from A6–A1, DL, square, roller banner, 3 × 1 m banner or a custom size, in portrait or landscape. Bleed, safe margin and export DPI can all be adjusted. Typography scales with the page, and long text shrinks to fit instead of clipping.
 - **Export:**
-  - **Print PDF:** trim plus bleed, crop marks and a slug line, at 300 dpi. This follows the common printer spec of PDF, 300 dpi, 3 mm bleed and cut marks.
+  - **Print PDF** ([ADR-005](docs/adr/005-print-pipeline.md)):
+    - real vector text with embedded fonts, set exactly where the editor shows it, on 300 dpi artwork;
+    - **CMYK (FOGRA39) with PDF/X-4 structure** by default: black text printed as 100% K, trim plus bleed, crop marks, TrimBox/BleedBox;
+    - RGB is an option. If the print server is unavailable, a raster PDF is made in the browser instead.
+  - **Preflight:** ask "is it ready to print?". It checks bleed, picture resolution, text size, the trim and safe margin, contrast against what's really behind each word, and ink coverage.
   - **PNG:** for screens and proofs.
-  - Both are raster for now. A vector, CMYK PDF/X is milestone M3.
 - **Accessibility in code:** every text and background pair is checked against WCAG AA after every change and corrected automatically.
 
 ## Stack (100% free tier)
@@ -50,7 +57,8 @@ The code exactly as submitted is in [`legacy/`](legacy/). Later versions are mea
 |---|---|
 | Backend + static UI | FastAPI (`app/main.py`), served by uvicorn |
 | Frontend | Plain HTML/CSS/JS chat (`app/static/index.html`, `chat.js`) plus the design renderer in an iframe (`poster.html`, `poster.js`, `catalog.json`). Export via html2canvas (MIT) and jsPDF (MIT). Fonts are Google Fonts under OFL/Apache |
-| Image import | `importer.js` (browser): Tesseract.js v7 (Apache-2.0) OCR plus canvas inpainting and object cut-outs. QR codes via qrcode-generator (MIT) |
+| Image import | `importer.js` (browser): PaddleOCR PP-OCRv5 detector (Apache-2.0) and MI-GAN inpainting (MIT) on onnxruntime-web (MIT), Tesseract.js v7 (Apache-2.0) for reading, plus object cut-outs. QR codes via qrcode-generator (MIT) |
+| Print | `print_pdf.py` + `preflight.py`: ReportLab (BSD), pikepdf (MPL-2.0), Pillow/LittleCMS (MIT-style), FOGRA39 + sRGB ICC profiles from CTAN (`app/icc/README.md`) |
 | Design operations | `app/design_ops.py`: validates and applies element, menu and background operations against the catalogue |
 | Conversation engine | `app/assistant.py`: prompt, validation, grounding, merge and reply composition (`POST /chat`) |
 | LLM | A provider router over OpenAI-compatible endpoints. **Open-weight models come first** (gpt-oss / Qwen3 via the Groq, Cloudflare Workers AI or OpenRouter free tiers, or self-hosted Ollama), with Google Gemini's free tier as a fallback. A model that hits its quota is skipped for a cooldown. GitHub Models, used by the FYP, was retired in July 2026. |
@@ -77,11 +85,16 @@ The `LLM_API_KEY` secret is set in the Render dashboard and is never committed.
 - **AI quota:** free tiers are rate-limited per minute and per day. The router fails over across providers and models. Per-client and global daily budgets (`RATE_LIMIT_*`, `GLOBAL_LIMIT_PER_DAY`) stop one visitor from draining the shared quota. When a limit is hit, users see a "please wait" message.
 
 ## Known limitations
-- **The export is raster:** the PDF holds a 300 dpi RGB image. A vector, CMYK PDF/X with embedded fonts is milestone M3.
+- **Print PDF:**
+  - Text is vector, but shapes, plates and pictures are a 300 dpi art layer. Text with effects (shadow, glow, outline, rotation) stays in the art layer.
+  - The PDF/X-4 structure is tested, but full conformance awaits the design company's prepress check.
+  - CMYK uses the generic FOGRA39 coated profile until the design company's own press profile is known.
+  - To build the PDF, the rendered design (not your original uploads) is sent to the server. It's processed in memory and not stored.
 - **Import is approximate:**
   - Fonts aren't identified; a close catalogue font is used, and you can ask for any font by name.
-  - Text removal is soft on photos and gradients.
+  - Glowing neon script leaves a faint haze where the glow met a textured background.
   - Objects are only cut out on flat backgrounds.
+  - The first rebuild downloads about 33 MB of models, which are then cached.
   - Text on busy photos or at strong angles may be missed.
 - **Elements:** roles (title, tagline, details…) plus custom elements. There's no grouping, layers panel or multi-page menus yet.
 - **Projects are kept in the browser:** the design is in localStorage and images are in IndexedDB. There are no accounts or sharing.
@@ -112,11 +125,12 @@ The `LLM_API_KEY` secret is set in the Render dashboard and is never committed.
 - **Conversation eval set** (`tests/eval/`): 39 multi-turn scenarios, run against real models. They cover the FYP failures above plus element operations, selection, menus, presets, help, undo and import intents. All checks pass on the open-weight chain (see `docs/PROGRESS.md`).
 - **Redesign:** a calm editorial interface set in Cormorant Garamond and Inter. Six poster designs were rebuilt from scratch, with real typographic hierarchy and formatted dates and times ("Sat 14 March 2027", "7.30pm").
 - **Document settings:** page format, orientation, bleed, safe margin and DPI are now user settings, and there's a print PDF with crop marks.
+- **Print pipeline (M3):** the PDF is no longer a screenshot. It has vector text and is CMYK PDF/X-4 with K-only black, plus a printer-style preflight (`tests/e2e/check_print.py` in CI).
 
 ## Repository layout
 | Path | Contents |
 |---|---|
-| `app/` | The deployed application |
-| `tests/` | pytest suite. `tests/e2e/` holds the Playwright FYP test-case run, the co-design suite (`run_codesign.py`), the renderer and design-catalogue checks, and a stub LLM. `tests/eval/` holds the live conversation eval |
+| `app/` | The deployed application (`print_pdf.py` + `preflight.py` for print, `icc/` profiles with licence notes) |
+| `tests/` | pytest suite. `tests/e2e/` holds the Playwright FYP test-case run, the co-design suite (`run_codesign.py`), the print pipeline check (`check_print.py`), the import quality benchmark (`import_bench.py`), the renderer and design-catalogue checks, and a stub LLM. `tests/eval/` holds the live conversation eval |
 | `legacy/` | The FYP source exactly as submitted (read-only reference) |
 | `docs/` | Project context, legacy audit, assessment, evolution plan, roadmap, progress log |

@@ -54,10 +54,11 @@ This is the working checklist for [`EVOLUTION_PLAN.md`](EVOLUTION_PLAN.md), appr
 
 ## M3: Print-ready export → `v1.0-mvp`
 - [x] Interim print PDF (raster 300 dpi, bleed, crop marks)
-- [ ] ReportLab + pikepdf PDF: 3 mm bleed, crop marks, TrimBox/BleedBox, embedded fonts
-- [ ] Optional CMYK with ICC output intent (redistributable profile)
-- [ ] Preflight report (effective DPI, safe zone, overset text, fonts)
-- [ ] Golden-file PDF tests and veraPDF in CI
+- [x] ReportLab + pikepdf PDF: 3 mm bleed, crop marks, TrimBox/BleedBox, embedded fonts, vector text (ADR-005)
+- [x] Optional CMYK with ICC output intent (FOGRA39 from CTAN colorprofiles), PDF/X-4 structure, K-only black text
+- [x] Preflight report (bleed, effective DPI, text size, trim/safe zone, real-background contrast, ink coverage); "is it ready to print?"
+- [x] Structural PDF tests in pytest and CI (`test_print_pdf.py`, `check_print.py`); veraPDF can't validate PDF/X, so the external PDF/X check is the the design company prepress trial below
+- [ ] Vector shapes/plates (today they are in the 300 dpi art layer); the design company's own press profile
 - [ ] Meets the design company's published spec (PDF, 300 dpi, 3 mm bleed, cut marks), and a real print is accepted by the design company
 
 ## M4: Posters, flyers and banners
@@ -69,7 +70,8 @@ This is the working checklist for [`EVOLUTION_PLAN.md`](EVOLUTION_PLAN.md), appr
 ## M5: Reference image import
 - [x] Browser OCR → positioned text elements; inpainting to clean the background plate (Tesseract.js, ADR-004)
 - [x] Object cut-outs on flat backgrounds → image elements; colour extraction
-- [ ] Click-to-isolate segmentation (SAM) for photos; LaMa inpainting
+- [x] Import v2: PP-OCRv5 text detection, glyph + glow masks, MI-GAN / exact-fill cleanup, plates → badges/filled text, lettering pictures, original kept for comparison; `import_bench.py` quality benchmark
+- [ ] Click-to-isolate segmentation (SAM) for photos; neon/glow lettering cleanup
 - [ ] VLM layout proposal; review wizard to confirm each element
 
 ## M6: Polish and research

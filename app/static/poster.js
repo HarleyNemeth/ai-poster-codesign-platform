@@ -494,6 +494,11 @@
         if (e.locked) n.classList.add('is-locked');
         if (e.w) n.style.width = (e.w * g.trimW) + 'px';
         if (e.h) n.style.height = (e.h * g.trimH) + 'px';
+        if (typeof e.radius === 'number') n.style.borderRadius = (Math.max(0, Math.min(0.5, e.radius)) * g.trimH) + 'px';
+        if (n.dataset.custom === 'text' && isHex(e.fill) && e.h) {        // text on a plate (an imported label/button)
+          Object.assign(n.style, { display: 'flex', alignItems: 'center', boxSizing: 'border-box', padding: '0 0.45em',
+            justifyContent: { left: 'flex-start', center: 'center', right: 'flex-end' }[e.align || 'center'] });
+        }
       });
     }
   }
@@ -768,7 +773,145 @@
     pdf.text(`Trim ${w} × ${h} mm · bleed ${b} mm · ${effectiveDpi} dpi · RGB`, slug, H - 3);
     pdf.setProperties({ title: data.event_title || 'Poster', creator: 'Poster Co-Designer' });
     post('exportPDF', { dataURL: pdf.output('datauristring'),
-      note: `Print PDF: ${w} × ${h} mm trim + ${b} mm bleed with crop marks, ${effectiveDpi} dpi (RGB raster; a vector CMYK PDF is on the roadmap).` });
+      note: `Raster PDF: ${w} × ${h} mm trim + ${b} mm bleed with crop marks, ${effectiveDpi} dpi, RGB.` });
+  }
+
+  /* ---------- print snapshot (ADR-005) ----------
+     The server builds the print PDF from: (1) an "art layer" rendered with the vectorisable text made transparent,
+     and (2) one run per word: its box, baseline, font, weight, size and colour, in CSS px from the bleed corner.
+     Text the PDF can't reproduce exactly (rotated, glow/shadow, outline, gradient fill, transparency, a font we
+     can't embed) stays in the art layer and is reported, so what prints is what you see. */
+  const BLOCKERS = [
+    [cs => cs.textShadow && cs.textShadow !== 'none', 'shadow or glow effect'],
+    [cs => parseFloat(cs.webkitTextStrokeWidth || '0') > 0, 'outline effect'],
+    [cs => (cs.backgroundClip || cs.webkitBackgroundClip) === 'text', 'gradient text'],
+    [cs => cs.filter && cs.filter !== 'none', 'filter effect'],
+    [cs => cs.mixBlendMode && cs.mixBlendMode !== 'normal', 'blend mode'],
+    [cs => cs.writingMode && !cs.writingMode.startsWith('horizontal'), 'vertical text'],
+    [cs => cs.fontVariantCaps && cs.fontVariantCaps !== 'normal', 'small caps'],
+  ];
+  function firstFamily(stackStr) { return (stackStr.split(',')[0] || '').trim().replace(/^["']|["']$/g, ''); }
+  function parseColour(c) {
+    const m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?/.exec(c || '');
+    if (!m) return null;
+    return { hex: '#' + [m[1], m[2], m[3]].map(v => Math.round(+v).toString(16).padStart(2, '0')).join(''), a: m[4] === undefined ? 1 : +m[4] };
+  }
+  // why this text can't be vector text in the PDF (null = it can), and the scale applied by ancestors
+  function textBlocker(node) {
+    let scale = 1;
+    for (let a = node; a && a !== poster.parentElement; a = a.parentElement) {
+      const cs = getComputedStyle(a);
+      if (parseFloat(cs.opacity) < 0.999) return { why: 'transparency' };
+      if (cs.transform && cs.transform !== 'none') {
+        const m = /matrix\(([^)]+)\)/.exec(cs.transform);
+        if (!m) return { why: 'rotation' };
+        const [ma, mb, mc, md] = m[1].split(',').map(Number);
+        if (Math.abs(mb) > 1e-3 || Math.abs(mc) > 1e-3 || Math.abs(ma - md) > 1e-3) return { why: 'rotation' };
+        scale *= ma;
+      }
+      if (cs.rotate && cs.rotate !== 'none' && parseFloat(cs.rotate) !== 0) return { why: 'rotation' };
+      if (cs.scale && cs.scale !== 'none') scale *= parseFloat(cs.scale) || 1;
+      for (const [test, why] of BLOCKERS) if (test(cs)) return { why };
+    }
+    return { why: null, scale };
+  }
+  function caseOf(word, tt, atStart) {
+    if (tt === 'uppercase') return word.toUpperCase();
+    if (tt === 'lowercase') return word.toLowerCase();
+    if (tt === 'capitalize' && atStart) return word.charAt(0).toUpperCase() + word.slice(1);
+    return word;
+  }
+  const measureCtx = document.createElement('canvas').getContext('2d');
+  async function printSnapshot(dpi) {
+    await document.fonts.ready;
+    const g = geometry(), scale = exportScale(dpi);
+    const prev = page.style.transform;
+    page.style.transform = 'none';
+    poster.classList.add('exporting'); poster.classList.remove('editable');
+    el.contrastMsg.style.visibility = 'hidden';
+    const hidden = [];
+    try {
+      const origin = poster.getBoundingClientRect();
+      const runs = [], rasterText = [], images = [];
+      const walker = document.createTreeWalker(poster, NodeFilter.SHOW_TEXT);
+      const nodes = [];
+      while (walker.nextNode()) nodes.push(walker.currentNode);
+      const range = document.createRange();
+      for (const tn of nodes) {
+        const text = tn.nodeValue, pe = tn.parentElement;
+        if (!text || !text.trim() || !pe) continue;
+        if (pe.closest('.guide, #contrastMsg, script, style')) continue;
+        if (pe.checkVisibility && !pe.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
+        const elId = (pe.closest('[data-el]') || {}).dataset?.el || null;
+        const cs = getComputedStyle(pe), fam = firstFamily(cs.fontFamily);
+        const col = parseColour(cs.color), fill = parseColour(cs.webkitTextFillColor);
+        let { why, scale: sc } = textBlocker(pe);
+        if (!why && !CAT.fonts[fam]) why = 'a font that can\'t be embedded';
+        if (!why && (!col || col.a < 0.999 || (fill && fill.hex !== col.hex))) why = 'transparency';
+        if (why) { rasterText.push({ el: elId || '', reason: why }); continue; }
+        const sizePx = parseFloat(cs.fontSize) * sc, weight = parseInt(cs.fontWeight, 10) || 400;
+        const italic = cs.fontStyle === 'italic' || cs.fontStyle.startsWith('oblique');
+        measureCtx.font = `${italic ? 'italic ' : ''}${weight} ${sizePx}px "${fam}"`;
+        const fm = measureCtx.measureText('Hg');
+        const asc = fm.fontBoundingBoxAscent, desc = fm.fontBoundingBoxDescent;
+        const local = [];
+        for (const m of text.matchAll(/\S+/g)) {
+          range.setStart(tn, m.index); range.setEnd(tn, m.index + m[0].length);
+          const rects = [...range.getClientRects()].filter(r => r.width > 0.5 && r.height > 0.5);
+          if (!rects.length) continue;
+          // a word broken across lines (hyphenation/overflow) is emitted per character
+          const pieces = rects.length === 1 ? [[m[0], rects[0], m.index]] : [...m[0]].map((ch, i) => {
+            range.setStart(tn, m.index + i); range.setEnd(tn, m.index + i + 1);
+            return [ch, range.getBoundingClientRect(), m.index + i];
+          });
+          for (const [word, r, idx] of pieces) {
+            if (r.width <= 0) continue;
+            const atStart = idx === 0 || /\s/.test(text[idx - 1]);
+            local.push({ t: caseOf(word, cs.textTransform, atStart), x: +(r.left - origin.left).toFixed(2), y: +(r.top - origin.top).toFixed(2),
+              w: +r.width.toFixed(2), h: +r.height.toFixed(2), base: +(r.top - origin.top + asc + (r.height - asc - desc) / 2).toFixed(2),
+              size: +sizePx.toFixed(3), font: fam, weight, italic, colour: col.hex, el: elId });
+          }
+        }
+        if (!local.length) continue;
+        runs.push(...local);
+        // knock the text out of the art layer (the PDF draws it as vector text instead)
+        const span = document.createElement('span');
+        span.style.cssText = 'color:transparent!important;-webkit-text-fill-color:transparent!important;text-decoration-color:transparent!important';
+        tn.replaceWith(span); span.appendChild(tn);
+        hidden.push(span);
+      }
+      // placed pictures: their effective resolution at print size
+      poster.querySelectorAll('img').forEach(img => {
+        if (!img.naturalWidth || (img.checkVisibility && !img.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }))) return;
+        const r = img.getBoundingClientRect();
+        if (r.width < 4) return;
+        // object-fit: contain shows the whole picture inside the box: the drawn width is the limiting one
+        const fit = getComputedStyle(img).objectFit, k = img.naturalWidth / img.naturalHeight;
+        const drawnW = fit === 'contain' ? Math.min(r.width, r.height * k) : fit === 'cover' ? Math.max(r.width, r.height * k) : r.width;
+        images.push({ el: (img.closest('[data-el]') || {}).dataset?.el || null, nat_w: img.naturalWidth, nat_h: img.naturalHeight, w: drawnW, h: drawnW / k });
+      });
+      const bgUrl = /url\("?(.*?)"?\)$/.exec(el.bgImg.style.backgroundImage || '');
+      if (bgUrl) {
+        const im = new Image(); im.src = bgUrl[1];
+        try { await im.decode(); } catch (_) { /* ignore */ }
+        if (im.naturalWidth) {
+          const r = el.bgImg.getBoundingClientRect(), k = im.naturalWidth / im.naturalHeight;
+          const cover = el.bgImg.style.backgroundSize !== 'contain';
+          const drawnW = cover ? Math.max(r.width, r.height * k) : Math.min(r.width, r.height * k);
+          images.push({ el: 'background', nat_w: im.naturalWidth, nat_h: im.naturalHeight, w: drawnW, h: drawnW / k });
+        }
+      }
+      const canvas = await html2canvas(poster, { useCORS: true, backgroundColor: '#ffffff', scale,
+        width: g.fullW, height: g.fullH, windowWidth: Math.ceil(g.fullW), windowHeight: Math.ceil(g.fullH) });
+      return { art: canvas.toDataURL('image/jpeg', 0.93), art_dpi: Math.round(scale * 96), css_w: g.fullW, css_h: g.fullH,
+        runs, images, raster_text: rasterText, title: data.event_title || data.menu_title || 'Design',
+        width_mm: settings.width_mm, height_mm: settings.height_mm, bleed_mm: settings.bleed_mm || 0, safe_mm: settings.safe_mm || 0 };
+    } finally {
+      for (const span of hidden) span.replaceWith(...span.childNodes);
+      page.style.transform = prev;
+      poster.classList.remove('exporting'); poster.classList.add('editable');
+      el.contrastMsg.style.visibility = '';
+    }
   }
 
   /* ---------- messaging ---------- */
@@ -789,7 +932,9 @@
         layoutPage(); await render();
       } else if (type === 'exportRequest') {
         const fmt = (payload && payload.format) || 'png';
-        if (fmt === 'pdf') await exportPDF(payload.dpi); else await exportPNG(payload && payload.dpi);
+        if (fmt === 'pdf') await exportPDF(payload.dpi);
+        else if (fmt === 'print') post('printSnapshot', { ...(await printSnapshot(payload.dpi)), purpose: payload.purpose || 'pdf' });
+        else await exportPNG(payload && payload.dpi);
       }
     } catch (e) {
       console.error(e);

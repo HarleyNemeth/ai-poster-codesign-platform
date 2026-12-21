@@ -34,7 +34,7 @@ jobs:
           cache-dependency-path: app/requirements*.txt
       - name: Install dependencies
         run: |
-          pip install -r app/requirements.txt playwright==1.66.1
+          pip install -r app/requirements.txt playwright==1.66.1 pypdf==7.4.2
           python -m playwright install --with-deps chromium
       - name: Start app (with the deterministic stub LLM)
         working-directory: app
@@ -55,6 +55,8 @@ jobs:
         run: python tests/e2e/check_designs.py http://127.0.0.1:8765 renderer-out/designs
       - name: Co-design E2E (layout ops, selection, drag, edit, undo, menus, image import)
         run: python tests/e2e/run_codesign.py http://127.0.0.1:8765 renderer-out/codesign
+      - name: Print pipeline (vector text, CMYK PDF/X-4 structure, preflight, raster fallback)
+        run: python tests/e2e/check_print.py http://127.0.0.1:8765 renderer-out/print
       - uses: actions/upload-artifact@v4
         if: always()
         with:

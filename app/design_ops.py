@@ -230,6 +230,8 @@ def validate_background(raw, user_text: str) -> Tuple[dict, List[str]]:
     img = raw.get("image")
     if img in ("remove", "none", None) and "image" in raw:
         out["image"] = None
+    elif isinstance(img, str) and img.strip().lower() in ("original", "cleaned"):
+        out["image"] = img.strip().lower()          # resolved against the imported reference in apply_background
     elif isinstance(img, str) and img:
         url = img.strip()
         host = re.sub(r"^https?://(www\.)?", "", url.lower()).rstrip("/")
@@ -256,6 +258,16 @@ def apply_background(doc: dict, bg: dict) -> List[str]:
     if not bg:
         return notes
     cur = dict(doc.get("background") or {})
+    if bg.get("image") in ("original", "cleaned"):
+        ref = (doc.get("import") or {}).get(bg["image"]) if isinstance(doc.get("import"), dict) else None
+        if not ref:
+            bg = {k: v for k, v in bg.items() if k != "image"}
+            notes.append("there's no imported image to switch to (upload one with the paperclip)")
+        else:
+            notes.append("put the original image back as the background" if bg["image"] == "original"
+                         else "switched to the cleaned background (text removed)")
+            bg = {**bg, "image": ref}
+            cur["image"] = ref
     if "colour" in bg:
         scheme = dict(doc.get("colour_scheme") or {}) if isinstance(doc.get("colour_scheme"), dict) else {}
         scheme["background"] = bg["colour"]
@@ -285,6 +297,9 @@ def apply_background(doc: dict, bg: dict) -> List[str]:
 # ---------- per-element changes ----------
 
 def resolve_target(raw, doc: dict, selected: Optional[str]) -> Optional[str]:
+    els = doc.get("elements") or {}
+    if isinstance(raw, str) and raw.strip() in els:          # exact element id ("lettering-1", "text-3")
+        return raw.strip()
     t = _key(raw)
     if t in ("selected", "this", "it", "selection") and selected:
         t = selected
@@ -817,6 +832,8 @@ def capabilities_text(doc: dict) -> str:
         "• **Extras:** badges (“add a FREE ENTRY sticker”), shapes, lines, QR codes.",
         "• **Import:** upload a reference image or an old poster with the paperclip and I'll rebuild it as editable pieces, or use it as the background.",
         "• **Page:** any size from A6 to large banners in Print settings; undo/redo anytime (“undo that”).",
+        "• **Print:** ask “is it ready to print?” for a printer's check (resolution, bleed, text size, contrast, ink), then "
+        "Print PDF gives a CMYK PDF/X-4 file with vector text, bleed and crop marks.",
         "Tip: click something on the poster to select it, then say “make this bigger”. Drag to move, double-click to edit text.",
     ]
     return "\n".join(lines)

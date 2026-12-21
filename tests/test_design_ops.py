@@ -374,3 +374,57 @@ def test_quick_commands_skip_the_model():
     called = []
     A.run_turn(lambda s, u: called.append(1) or {"intent": "other"}, "undo the colour change but keep the font", {})
     assert called
+
+
+def test_import_rebuild_uses_rotation_plates_and_lettering():
+    import assistant as A
+    blocks = [{"text": "EARLY BIRD", "x": 0.7, "y": 0.1, "w": 0.2, "h": 0.2, "size": 0.04, "colour": "#ffd84d",
+               "plate": "#111111", "shape": "circle", "rotate": 11, "conf": 91},
+              {"text": "Moseley Folk Fest", "x": 0.05, "y": 0.3, "w": 0.6, "h": 0.2, "size": 0.1, "colour": "#111111", "conf": 90},
+              {"text": "Members £5", "x": 0.05, "y": 0.8, "w": 0.3, "h": 0.05, "size": 0.03, "colour": "#ffffff",
+               "plate": "#ff4fd8", "shape": "rounded", "conf": 60}]
+    call = lambda s, u: {"kind": "poster", "roles": [{"i": 0, "role": "other"}, {"i": 1, "role": "title"},
+                                                     {"i": 2, "role": "other"}], "content": {"event_title": "Moseley Folk Fest"}}
+    r = A.run_import(call, blocks, background={"image": "asset:plate1", "original": "asset:orig1"},
+                     objects=[{"src": "asset:let1", "x": 0.1, "y": 0.05, "w": 0.5, "h": 0.1, "lettering": True, "guess": "Midnght"}])
+    els = r["poster"]["elements"]
+    badge = els["badge-1"]
+    assert badge["type"] == "badge" and badge["fill"] == "#111111" and badge["rotate"] == 11 and badge["text"] == "EARLY BIRD"
+    label = els["text-1"]
+    assert label["fill"] == "#ff4fd8" and label["h"] == 0.05 and label["radius"] > 0
+    assert els["lettering-1"]["src"] == "asset:let1"
+    assert r["poster"]["import"] == {"cleaned": "asset:plate1", "original": "asset:orig1"}
+    assert "stylised lettering" in r["reply"] and "Midnght" in r["reply"] and "Members" in r["reply"]   # low confidence flagged
+
+
+def test_background_switches_between_original_and_cleaned():
+    import assistant as A
+    doc = {"template": "minimal", "event_title": "X", "background": {"image": "asset:plate1"},
+           "import": {"cleaned": "asset:plate1", "original": "asset:orig1"}}
+    r = A.run_turn(lambda s, u: {"intent": "style", "background": {"image": "original"}}, "show the original", doc)
+    assert r["poster"]["background"]["image"] == "asset:orig1" and "original" in r["reply"]
+    r = A.run_turn(lambda s, u: {"intent": "style", "background": {"image": "cleaned"}}, "use the cleaned one", r["poster"])
+    assert r["poster"]["background"]["image"] == "asset:plate1"
+    r = A.run_turn(lambda s, u: {"intent": "style", "background": {"image": "original"}}, "show the original", {"event_title": "X"})
+    assert "no imported image" in r["reply"]
+
+
+def test_retyped_lettering_takes_its_place():
+    import assistant as A
+    doc = {"template": "minimal", "layout": "free", "elements": {"lettering-1": {"type": "image", "src": "asset:l", "x": 0.06,
+                                                                                  "y": 0.12, "w": 0.7, "h": 0.15}}}
+    r = A.run_turn(lambda s, u: {"intent": "content", "content": {"event_title": "Midnight Jazz"}, "remove": ["lettering-1"]},
+                   "the script says Midnight Jazz, that's the title", doc)
+    els = r["poster"]["elements"]
+    assert "lettering-1" not in els and r["poster"]["event_title"] == "Midnight Jazz"
+    assert els["title"]["x"] == 0.06 and els["title"]["y"] == 0.12 and els["title"]["fs"] == 0.105
+
+
+def test_preflight_is_a_quick_intent_without_a_model_call():
+    import assistant as A
+
+    def boom(s, u):
+        raise AssertionError("no model call expected")
+    for msg in ("Is it ready to print?", "check it for print", "preflight", "can I print this now?", "is the menu ok to print"):
+        r = A.run_turn(boom, msg, {"template": "minimal", "event_title": "X"})
+        assert r["action"] == "preflight" and r["intent"] == "preflight", msg

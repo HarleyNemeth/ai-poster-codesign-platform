@@ -8,6 +8,7 @@ import logging
 import os
 import re
 import socket
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -393,6 +394,7 @@ _global = {"day": "", "count": 0}
 def reset_rate_limits():
     _hits.clear()
     _global.update(day="", count=0)
+    _print_hits.clear()
 
 
 def client_id(request: Request) -> str:
@@ -568,13 +570,16 @@ class ImportBlock(BaseModel):
     colour: Optional[str] = Field(default=None, max_length=7)
     plate: Optional[str] = Field(default=None, max_length=7)
     align: Optional[str] = Field(default=None, max_length=6)
+    rotate: float = Field(default=0, ge=-60, le=60)
+    shape: Optional[str] = Field(default=None, max_length=8)       # plate shape: circle | rounded | rect
+    conf: float = Field(default=100, ge=0, le=100)                  # OCR confidence
 
 
 class ImportRequest(BaseModel):
     blocks: List[ImportBlock] = Field(default_factory=list, max_length=80)
     note: Optional[str] = Field(default="", max_length=300)
     background: Optional[dict] = None
-    objects: Optional[List[dict]] = Field(default=None, max_length=12)
+    objects: Optional[List[dict]] = Field(default=None, max_length=24)
     colours: Optional[Dict[str, str]] = None
 
 
@@ -599,6 +604,107 @@ def import_analyse(req: ImportRequest, request: Request):
     except ValueError:
         log.exception("LLM returned invalid JSON")
         raise HTTPException(502, "LLM returned invalid JSON")
+
+
+# Print pipeline (ADR-005): vector text + CMYK/PDF-X-4 PDF and preflight from the browser's print snapshot
+
+class PrintRun(BaseModel):
+    t: str = Field(max_length=200)
+    x: float
+    y: float
+    w: float = Field(ge=0)
+    h: float = Field(ge=0)
+    base: float
+    size: float = Field(gt=0, le=5000)
+    font: str = Field(max_length=60)
+    weight: int = Field(default=400, ge=100, le=1000)
+    italic: bool = False
+    colour: str = Field(default="#000000", max_length=7)
+    el: Optional[str] = Field(default=None, max_length=40)
+
+
+class PrintImage(BaseModel):
+    el: Optional[str] = Field(default=None, max_length=40)
+    nat_w: int = Field(ge=1, le=100000)
+    nat_h: int = Field(ge=1, le=100000)
+    w: float = Field(gt=0)
+    h: float = Field(gt=0)
+
+
+class PrintJob(BaseModel):
+    width_mm: float = Field(ge=10, le=5000)
+    height_mm: float = Field(ge=10, le=5000)
+    bleed_mm: float = Field(default=3, ge=0, le=10)
+    safe_mm: float = Field(default=5, ge=0, le=100)
+    colour: Literal["cmyk", "rgb"] = "cmyk"
+    marks: bool = True
+    art: str = Field(max_length=60_000_000)                 # data URL of the art layer
+    art_dpi: int = Field(default=300, ge=36, le=1200)
+    export_dpi: Optional[int] = Field(default=None, ge=36, le=1200)     # preflight: the dpi the PDF will use
+    css_w: float = Field(gt=0)
+    css_h: float = Field(gt=0)
+    runs: List[PrintRun] = Field(default_factory=list, max_length=4000)
+    images: List[PrintImage] = Field(default_factory=list, max_length=60)
+    raster_text: List[Dict[str, str]] = Field(default_factory=list, max_length=300)
+    title: str = Field(default="Design", max_length=120)
+
+
+_print_slot = threading.BoundedSemaphore(1)              # one print job at a time keeps us inside 512 MB
+_print_hits: Dict[str, List[float]] = {}
+PRINT_PER_MINUTE = int(os.getenv("PRINT_PER_MINUTE") or "12")
+
+
+def _print_guard(request: Request):
+    # printing uses no AI, so it has its own limit and doesn't spend the shared AI quota
+    now, cid = time.time(), client_id(request)
+    hits = [t for t in _print_hits.get(cid, []) if now - t < 60]
+    if len(hits) >= PRINT_PER_MINUTE:
+        return JSONResponse(status_code=429, content={"error": "rate_limited", "detail": "Too many print requests. Please wait a minute."})
+    _print_hits[cid] = hits + [now]
+    if len(_print_hits) > 5000:
+        _print_hits.clear()
+    if not _print_slot.acquire(timeout=45):
+        return JSONResponse(status_code=503, content={"error": "busy", "detail": "The print server is busy. Try again in a moment."})
+    return None
+
+
+@app.post("/print/preflight")
+def print_preflight(job: PrintJob, request: Request):
+    blocked = _print_guard(request)
+    if blocked:
+        return blocked
+    try:
+        import preflight
+        import print_pdf
+        j = job.model_dump()
+        art = print_pdf.decode_art(job.art)
+        return preflight.run(j, art, print_pdf.art_to_cmyk(art) if job.colour == "cmyk" else None)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    finally:
+        _print_slot.release()
+
+
+@app.post("/print/pdf")
+def print_document(job: PrintJob, request: Request):
+    blocked = _print_guard(request)
+    if blocked:
+        return blocked
+    try:
+        import preflight
+        import print_pdf
+        j = job.model_dump()
+        art = print_pdf.decode_art(job.art)
+        report = preflight.run(j, art, print_pdf.art_to_cmyk(art) if job.colour == "cmyk" else None)
+        try:
+            pdf, info = print_pdf.build_pdf(j, art)
+        except print_pdf.FontUnavailable as e:
+            return JSONResponse(status_code=422, content={"error": "font_unavailable", "detail": f"Couldn't fetch the font {e} for embedding."})
+        return {"pdf": base64.b64encode(pdf).decode("ascii"), "info": info, "preflight": report}
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    finally:
+        _print_slot.release()
 
 
 # Static files + pages

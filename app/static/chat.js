@@ -19,7 +19,7 @@
     chatLog: $("chatLog"), form: $("chatForm"), input: $("msgInput"), send: $("btnSend"), chips: $("chips"),
     download: $("btnDownload"), pdf: $("btnPdf"), status: $("statusText"), frame: $("posterFrame"),
     btnNew: $("btnNew"), fmt: $("fmtSelect"), orient: $("orientSelect"), bleed: $("bleedInput"), safe: $("safeInput"),
-    dpi: $("dpiSelect"), guides: $("guidesToggle"), custom: $("customSize"), customW: $("customW"), customH: $("customH"),
+    dpi: $("dpiSelect"), colour: $("colourSelect"), guides: $("guidesToggle"), custom: $("customSize"), customW: $("customW"), customH: $("customH"),
     note: $("exportNote"), file: $("fileInput"), attach: $("btnAttach"), selPill: $("selection"), selText: $("selectionText"),
     selClear: $("selectionClear"), undo: $("btnUndo"), redo: $("btnRedo"), drop: $("dropHint"),
   };
@@ -128,14 +128,14 @@
       format: ui.fmt.value, orientation: ui.orient.value, width_mm: w, height_mm: h,
       bleed_mm: Math.max(0, Math.min(10, Number(ui.bleed.value) || 0)),
       safe_mm: Math.max(0, Math.min(50, Number(ui.safe.value) || 0)),
-      dpi: Number(ui.dpi.value) || 300, guides: ui.guides.checked,
+      dpi: Number(ui.dpi.value) || 300, guides: ui.guides.checked, colour: ui.colour.value === "rgb" ? "rgb" : "cmyk",
     };
   }
   function applySettingsToForm(s) {
     if (!s) return;
     ui.fmt.value = s.format || "A4"; ui.orient.value = s.orientation || "portrait";
     ui.bleed.value = s.bleed_mm ?? 3; ui.safe.value = s.safe_mm ?? 5; ui.dpi.value = String(s.dpi || 300);
-    ui.guides.checked = s.guides !== false;
+    ui.guides.checked = s.guides !== false; ui.colour.value = s.colour === "rgb" ? "rgb" : "cmyk";
     if (s.format === "custom") { ui.customW.value = s.width_mm; ui.customH.value = s.height_mm; }
   }
   function pushSettings() {
@@ -186,6 +186,8 @@
       document.body.appendChild(a); a.click(); a.remove();
       setStatus("");
       ui.note.textContent = payload.note || "";
+    } else if (type === "printSnapshot") {
+      handlePrint(payload);
     } else if (type === "exportError") {
       clearTimeout(exportTimer); setStatus("");
       appendToChat("assistant", payload.message || "Export failed. Please try again.");
@@ -221,8 +223,71 @@
   function requestExport(format) {
     clearTimeout(exportTimer);
     setStatus(format === "pdf" ? "Preparing the print PDF…" : "Preparing the PNG…");
-    exportTimer = setTimeout(() => { setStatus(""); appendToChat("assistant", "The export didn't finish. Please try again."); }, 90000);
-    post("exportRequest", { format, dpi: readSettings().dpi });
+    exportTimer = setTimeout(() => { setStatus(""); appendToChat("assistant", "The export didn't finish. Please try again."); }, 120000);
+    // the print PDF is built on the server from a snapshot (vector text, CMYK); "raster" is the in-browser fallback
+    if (format === "pdf") post("exportRequest", { format: "print", purpose: "pdf", dpi: readSettings().dpi });
+    else post("exportRequest", { format, dpi: readSettings().dpi });
+  }
+  function runPreflight() {
+    clearTimeout(exportTimer);
+    setStatus("Checking the design the way a printer would…");
+    exportTimer = setTimeout(() => { setStatus(""); appendToChat("assistant", "The print check didn't finish. Please try again."); }, 120000);
+    post("exportRequest", { format: "print", purpose: "preflight", dpi: 150 });
+  }
+
+  /* ---------- print pipeline (ADR-005) ---------- */
+  // The rendered design (not your uploads' originals) goes to the server only to build the PDF; nothing is stored.
+  async function printApi(path, body) {
+    let res, data = null;
+    try {
+      res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    } catch (_) { throw new Error("couldn't reach the print server"); }
+    try { data = await res.json(); } catch (_) { /* below */ }
+    if (!res.ok || !data) throw new Error((data && (data.detail || data.error)) || `print server error (HTTP ${res.status})`);
+    return data;
+  }
+  function formatPreflight(rep) {
+    if (!rep) return "";
+    const icon = { error: "✖", warning: "▲", info: "·" };
+    const lines = (rep.items || []).filter(i => i.level !== "info").slice(0, 8).map(i => `${icon[i.level]} ${i.message}`);
+    const info = (rep.items || []).filter(i => i.level === "info").map(i => `${icon.info} ${i.message}`);
+    return [`**Print check:** ${rep.summary}`, ...lines, ...info].join("\n");
+  }
+  async function handlePrint(snap) {
+    const purpose = snap.purpose || "pdf", s = readSettings();
+    if (purpose !== "pdf" && purpose !== "preflight") return;      // a snapshot someone else asked for (tests)
+    const job = { ...snap, colour: s.colour, marks: true, export_dpi: s.dpi };
+    delete job.purpose;
+    try {
+      if (purpose === "preflight") {
+        const rep = await printApi("/print/preflight", job);
+        clearTimeout(exportTimer); setStatus("");
+        appendToChat("assistant", formatPreflight(rep));
+        setChips(["Download the print PDF"]);
+        return;
+      }
+      setStatus("Building the print PDF…");
+      const res = await printApi("/print/pdf", job);
+      clearTimeout(exportTimer); setStatus("");
+      const bytes = Uint8Array.from(atob(res.pdf), c => c.charCodeAt(0));
+      const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+      const a = document.createElement("a");
+      a.href = url; a.download = s.colour === "cmyk" ? "design-print-cmyk.pdf" : "design-print.pdf";
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+      ui.note.textContent = `Print PDF: ${s.width_mm} × ${s.height_mm} mm + ${s.bleed_mm} mm bleed, crop marks, vector text, ` +
+        (s.colour === "cmyk" ? "CMYK FOGRA39 (PDF/X-4)." : "RGB.");
+      if (res.preflight && res.preflight.status !== "ready") appendToChat("assistant", formatPreflight(res.preflight));
+    } catch (err) {
+      if (purpose === "preflight") {
+        clearTimeout(exportTimer); setStatus("");
+        appendToChat("assistant", `I couldn't run the print check (${err.message}). Please try again.`);
+        return;
+      }
+      // fall back to the in-browser raster PDF so a download always happens
+      appendToChat("assistant", `The vector print PDF isn't available right now (${err.message}), so I made a raster PDF (RGB, ${s.dpi} dpi) instead.`);
+      post("exportRequest", { format: "pdf", dpi: s.dpi });
+    }
   }
 
   /* ---------- server calls ---------- */
@@ -263,6 +328,7 @@
       }
       setChips(data.suggestions);
       if (data.action === "export") requestExport("pdf");
+      if (data.action === "preflight") runPreflight();
     } catch (err) {
       appendToChat("assistant", err.message || String(err));
     } finally {
@@ -293,16 +359,19 @@
       await loadImporter();
       if (mode === "rebuild") {
         const t0 = performance.now();
-        const r = await window.PCDImport.analyse(file, setStatus);
+        const r = await window.PCDImport.analyse(file, msg => { setStatus(msg); });
         setStatus("Working out what each piece of text is…");
-        const plateRef = await putAsset(r.plate);
+        const plateRef = await putAsset(r.plate), originalRef = await putAsset(r.original);
         const objects = [];
-        for (const o of r.objects) objects.push({ src: await putAsset(o.dataURL), x: o.x, y: o.y, w: o.w, h: o.h });
-        const data = await api("/import/analyse", { blocks: r.blocks, background: { image: plateRef }, objects, colours: r.colours });
+        for (const o of r.objects) objects.push({ src: await putAsset(o.dataURL), x: o.x, y: o.y, w: o.w, h: o.h,
+          lettering: !!o.lettering, guess: o.guess || null });
+        const data = await api("/import/analyse", { blocks: r.blocks, background: { image: plateRef, original: originalRef },
+          objects, colours: r.colours });
         matchPageTo(r.width, r.height);
         commit(data.poster, "Imported");
         appendToChat("assistant", data.reply + ` (${((performance.now() - t0) / 1000).toFixed(1)}s)`);
-        setChips(["Move the title to the top", "Put the title in a serif font", "Hide the background picture", "What can you do?"]);
+        const chips = ["Show the original image as the background", "Move the title to the top", "Put the title in a serif font"];
+        setChips(chips.slice(0, 4));
       } else {
         const c = await window.PCDImport.fileToCanvas(file);
         const ref = await putAsset(c.toDataURL(file.type === "image/png" ? "image/png" : "image/jpeg", 0.9));

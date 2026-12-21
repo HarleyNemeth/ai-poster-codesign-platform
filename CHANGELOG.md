@@ -4,6 +4,29 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 ### Added
+- **Print pipeline** ([ADR-005](docs/adr/005-print-pipeline.md)):
+  - `POST /print/pdf` builds the print PDF on the server from a browser snapshot: vector, searchable text with embedded Google Fonts, set exactly where the editor shows it, on a 300 dpi art layer.
+  - **CMYK mode (the default):** a FOGRA39 conversion, K-only black text, crop marks in the registration colour, and PDF/X-4 structure (OutputIntent with the embedded profile, XMP, TrimBox/BleedBox).
+  - **RGB mode** is also available.
+  - The raster PDF remains as an automatic fallback.
+  - New setting: Print settings → Colour.
+- **Preflight:**
+  - Available as `POST /print/preflight`, and by asking "is it ready to print?" (a quick command, no model call).
+  - Checks: bleed, export and picture effective DPI against a size-based target, minimum text size, trim and safe-margin violations, contrast against the real pixels behind each word, total ink against 330 %. It also reports text kept as artwork and why.
+  - A summary is also shown after every PDF that isn't "ready".
+- **Import v2** ([ADR-004 amendment](docs/adr/004-reference-image-import.md)):
+  - **Detection:** the PaddleOCR PP-OCRv5 text detector (ONNX, in the browser) with per-line Tesseract reading. Decorative lettering that can't be read is kept as a lettering picture ("retype it" puts real text in its place).
+  - **Masks:** glyph-accurate masks including glow and shadow.
+  - **Cleanup:** surface-aware, with exact fills on flat art and MI-GAN inpainting on textures.
+  - **Rebuilt plates:** button and label plates become filled or rounded text, and round stickers become badges, keeping their rotation.
+  - **Grouping:** date lines are kept separate.
+  - **Original image:** kept for comparison ("show the original image as the background").
+  - **Low-confidence reads** are named in the reply.
+- **Tests:**
+  - `tests/test_print_pdf.py`: 12 tests on PDF/X-4 structure, the endpoints, CMYK art, embedded fonts, extractable text, K-only black, RGB mode, font fallback and preflight rules.
+  - `tests/e2e/check_print.py`: 11 browser checks, including text knocked out of the artwork, effects falling back to artwork, chat preflight and the raster fallback. Runs in CI.
+  - `tests/e2e/import_bench.py`: an import quality benchmark with ground-truth clean backgrounds.
+  - 5 new unit tests for import rebuild, background switching, lettering retype and the preflight command.
 - **Design catalogue** (`app/static/catalog.json`, [ADR-003](docs/adr/003-design-document-and-catalogue.md)): 16 presets (10 poster, 4 menu, plus the original ids as aliases), 12 layouts, 20 palettes, 20 type pairings over 25 OFL/Apache fonts. Layout, palette and fonts can each be switched on their own.
 - **AI-controlled design tools** (`app/design_ops.py`): place, move and nudge, align, size, colour/fill, font/weight/case/spacing, effects, rotate, opacity, layer order, hide and lock on any element; add badges, QR codes, shapes, lines, text and pictures; gradient and image backgrounds with blur and overlay. A "What can you do?" help reply and context-aware suggestion chips.
 - **Menus:** sections, items, prices with leaders, dietary tags and legend, currency; editing in words (update, move, rename, reorder, remove). Prices must appear in the user's text.
@@ -30,6 +53,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - The poster is a fixed A4 page scaled to fit the preview. PNG export is 2382×3369 px (about 288 DPI).
 - Layout composition fills the page instead of stretching rows.
 ### Fixed
+- Print PDF: html2canvas set the second line of tight headings slightly too low; vector text now matches the editor.
 - CI: TC-13 (input locked while waiting) was flaky against the instant stub model on Linux runners. It now records the controls' state while the `/chat` request is in flight.
 - Clicking the button link inside the editor no longer navigates the preview away.
 - R1: dark-mode meta labels were 1.26:1 contrast.

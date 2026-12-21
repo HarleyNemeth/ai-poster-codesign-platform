@@ -2,6 +2,40 @@
 
 Newest entries first. Each entry gives the date, the milestone, what changed and why, and the evidence (tests, screenshots, live checks).
 
+## 2026-12-21: Import v2 and the print pipeline (M5/M3)
+- **Why:** testing with Gemini-made designs showed the rebuild missing display/script text and leaving blurred, ghosted backgrounds. Rebuilding imported designs is the feature the user values most. M3 (print-ready output) was next on the plan.
+- **Import v2** ([ADR-004 amendment](adr/004-reference-image-import.md)):
+  - **Detection:** PP-OCRv5 text detection with per-line reading.
+  - **Masks:** glyph and glow masks.
+  - **Cleanup:** surface-aware, with exact fills plus MI-GAN.
+  - **Elements:** plates rebuilt as elements (filled/rounded text, circle stickers as rotated badges); lettering pictures with retype.
+  - **Grouping:** date lines kept separate.
+  - The original is kept for comparison.
+- **Import evidence:** `tests/e2e/import_bench.py` on 4 synthetic AI-style designs with ground-truth clean backgrounds. v1 → v2:
+
+  | Design | Recall | err_text |
+  |---|---|---|
+  | Sunset | 0.77 → **1.00** | 76 → **3** |
+  | Festival | 0.78 → **1.00** | 62 → **5** |
+  | Neon script | 0.73 → 0.93 | 81 → 23 |
+  | Menu | 1.00 | 2 (unchanged) |
+
+  - Text residue in the cleaned plate fell to **0** on 3 of 4 designs.
+  - The remaining weakness is neon glow on texture.
+- **Print pipeline** ([ADR-005](adr/005-print-pipeline.md)):
+  - The browser sends per-word text runs plus an art layer with the text knocked out.
+  - The server (ReportLab + pikepdf) sets vector text with embedded Google Fonts. It produces FOGRA39 CMYK with K-only black, registration crop marks and PDF/X-4 identification, or RGB.
+  - Preflight checks bleed, DPI, text size, trim and safe zone, real-background contrast and ink coverage. It's also available in chat ("is it ready to print?").
+  - The raster PDF is kept as a fallback.
+- **Pipeline evidence:**
+  - pytest **116 passed**, including 12 print tests.
+  - `check_print.py` **11/11**. An A5 CMYK PDF takes 0.5 s locally. It has a FOGRA39 OutputIntent, Trim 148×210 + 3 mm bleed, CMYK art, all fonts embedded and every word extractable.
+  - Effects text stays raster as designed. The fallback works.
+- **Regressions:** `run_codesign.py` 20/20, `run_e2e.py` 21/21, `check_designs.py` and `check_renderer.py` no failures (local stub).
+- **Found on the way:**
+  - html2canvas sets the second line of tight headings slightly too low, so vector text now matches the editor better than the old PDF.
+  - ReportLab silently references unembedded Helvetica, so the canvas now starts on embedded Vera.
+
 ## 2026-12-21: M1 verified live (19e1cea)
 - **Deploy:** CI passed for 19e1cea but Render didn't auto-deploy (757c25c had been skipped for failing CI: TC-13 was flaky). Deployed manually from the Render dashboard; `/health` reports `19e1cea`.
 - **Live results:**

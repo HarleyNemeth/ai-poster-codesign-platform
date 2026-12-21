@@ -67,7 +67,7 @@ what that message asks to change. Code applies and checks your output, so use ex
 
 Output schema (omit keys you don't need):
 {{
-  "intent": "content" | "style" | "both" | "question" | "help" | "export" | "reset" | "undo" | "redo" | "import" | "other",
+  "intent": "content" | "style" | "both" | "question" | "help" | "export" | "preflight" | "reset" | "undo" | "redo" | "import" | "other",
   "content": {{ only fields this NEW message sets or changes; null removes a field }},
   "style": {{ design-wide changes }},
   "background": {{ background changes }},
@@ -105,10 +105,12 @@ STYLE (design-wide):
 - align: "left" | "center" (whole design).   details_style: "grid" (labelled) | "lines" (plain lines).
 
 BACKGROUND: {{"gradient": ["#hex","#hex"], "angle": 0-360, "overlay": 0-85 (darkening %), "overlay_colour": "#hex",
-  "blur": 0-30, "opacity": 5-100, "fit": "cover"|"contain", "image": "remove", "colour": "#hex", "reset": true}}
+  "blur": 0-30, "opacity": 5-100, "fit": "cover"|"contain", "image": "remove" | "original" (the uploaded reference as it was,
+  to compare) | "cleaned" (the reference with its text removed), "colour": "#hex", "reset": true}}
 
 ELEMENTS: change one element per entry. target: title | tagline | org | logo | alert | image | details | date | time | venue
-  | description | cta | menu | footer | datebig | "selected" (the element the user clicked) | an added element id (e.g. "badge-1").
+  | description | cta | menu | footer | datebig | "selected" (the element the user clicked) | an added element id (e.g. "badge-1";
+  imported pieces are "text-N", "image-N" and "lettering-N" = stylised lettering kept as a picture).
   Changes: "place": top-left|top|top-right|left|center|right|bottom-left|bottom|bottom-right|reset (absolute position on the page);
   "move": up|down|left|right with "amount": small|medium|large (nudge); "align": left|center|right (text alignment);
   "size": larger|smaller|much larger|much smaller|reset|"150%"; "colour": "#hex"; "fill": "#hex" (shapes/badges);
@@ -141,10 +143,12 @@ Rules:
 - Include ONLY what the new message asks for. Never repeat values already on the design.
 - Corrections ("actually it's the 21st") replace the old value. Never invent facts, prices, links or phone numbers.
 - "this"/"it"/"that" with a SELECTED ELEMENT means that element.
+- When the user gives the words of a "lettering-N" picture (e.g. "the script says Midnight Jazz, it's the title"): set that
+  content field, give its element the lettering's x/y/w from the design, and remove "lettering-N".
 - A short reply like "yes" answers the assistant's previous message: act on that question.
 - "what can you do?", "help" -> intent "help". A specific question ("what templates/palettes/fonts are there?",
   "is this readable?") -> intent "question" with a direct "answer" (name the options from the lists below).
-- "undo"/"go back" -> "undo"; "redo" -> "redo". "download"/"export"/"save it" -> "export". "start again"/"new design" -> "reset".
+- "undo"/"go back" -> "undo"; "redo" -> "redo". "download"/"export"/"save it" -> "export". "is it ready to print?"/"check it for print" -> "preflight". "start again"/"new design" -> "reset".
 """
 
 
@@ -447,6 +451,8 @@ def suggestions_for(poster: dict, turn: int = 0) -> List[str]:
         pool.insert(0, "Write a short description for me")
     start = turn % len(pool)
     picks = (pool[start:] + pool[:start])[:3]
+    if turn >= 3 and turn % 2:
+        picks = picks[:2] + ["Is it ready to print?"]
     return picks
 
 
@@ -454,12 +460,37 @@ _QUICK = [
     (re.compile(r"^(undo|undo (that|it|this|the last (change|thing))|go back|take (that|it) back)[.!]*$", re.I), "undo"),
     (re.compile(r"^(redo|redo (that|it))[.!]*$", re.I), "redo"),
     (re.compile(r"^(help|what can you do\??|what else can you do\??|what are my options\??)[.!]*$", re.I), "help"),
+    (re.compile(r"^(preflight|print check|check (it|this|the (design|poster|menu|flyer|banner))( for print(ing)?)?"
+                r"|(is|are) (it|this|that|the (design|poster|menu|flyer|banner)) (ready|ok|okay|good|fine) (to|for) print(ing)?"
+                r"|(can|could) (i|we) print (it|this)( now)?|ready (to|for) print)[.!?]*$", re.I), "preflight"),
 ]
 
 
 def _quick_intent(message: str) -> Optional[str]:
     m = message.strip().lower()
     return next((intent for rx, intent in _QUICK if rx.match(m)), None)
+
+
+FIELD_TO_ELEMENT = {"event_title": "title", "tagline": "tagline", "organisation_name": "org", "event_description": "description",
+                    "call_to_action": "cta", "footer_note": "footer", "alert_text": "alert", "location": "venue"}
+
+
+def _retype_lettering(doc: dict, before: dict, set_fields: List[str]) -> None:
+    """When a lettering picture is replaced by typed text in the same turn, the text takes its place and size."""
+    gone = [k for k in before if k not in (doc.get("elements") or {})]
+    targets = [FIELD_TO_ELEMENT[f] for f in set_fields if f in FIELD_TO_ELEMENT]
+    if not gone or not targets:
+        return
+    els = doc.setdefault("elements", {})
+    for k, el_id in zip(gone, targets):
+        g = before[k]
+        cur = dict(els.get(el_id) or {})
+        if any(c in cur for c in ("x", "y", "place")):
+            continue
+        cur.update({c: g[c] for c in ("x", "y", "w") if c in g})
+        if g.get("h"):
+            cur["fs"] = round(min(0.3, g["h"] * 0.7), 4)     # cap height of the lettering ~ 70% of its box
+        els[el_id] = cur
 
 
 def run_turn(call: Callable[[str, str], dict], message: str, poster: Optional[dict], last_assistant: str = "",
@@ -482,6 +513,10 @@ def run_turn(call: Callable[[str, str], dict], message: str, poster: Optional[di
     if intent in ("undo", "redo"):
         return {**base, "reply": "Undone." if intent == "undo" else "Redone.", "poster": poster, "action": intent,
                 "missing": missing_fields(poster), "suggestions": suggestions_for(poster, turn)}
+    if intent == "preflight":
+        return {**base, "reply": "Checking your design the way a printer would: resolution, bleed, text size and position, "
+                                 "contrast against what's actually behind each word, and ink coverage…",
+                "poster": poster, "action": "preflight", "missing": missing_fields(poster), "suggestions": []}
     if intent == "help":
         return {**base, "reply": D.capabilities_text(poster), "poster": poster,
                 "missing": missing_fields(poster), "suggestions": suggestions_for(poster, turn)}
@@ -530,9 +565,12 @@ def run_turn(call: Callable[[str, str], dict], message: str, poster: Optional[di
     adds, p = D.validate_additions(result.get("add") or [], new_poster, grounding_text)
     problems += p
     design_notes += D.apply_additions(new_poster, adds)
+    lettering_geo = {k: dict(v) for k, v in (new_poster.get("elements") or {}).items()
+                     if k.startswith("lettering-") and isinstance(v, dict)}
     n, p = D.apply_removals(new_poster, result.get("remove") or [], selected)
     design_notes += n
     problems += p
+    _retype_lettering(new_poster, lettering_geo, [f for f in changed if content.get(f)])
 
     removed = [f for f, v in content.items() if v is None and f in changed]
     new_template = not had_template and bool(new_poster.get("template"))
@@ -632,6 +670,12 @@ def run_import(call: Callable[[str, str], dict], blocks: List[dict], today: Opti
             geo["fill_plate"] = b["plate"].lower()
         if b.get("align") in ("left", "center", "right"):
             geo["align"] = b["align"]
+        try:
+            rot = float(b.get("rotate") or 0)
+        except (TypeError, ValueError):
+            rot = 0.0
+        if 2 <= abs(rot) <= 60:
+            geo["rotate"] = round(rot)
         field = ROLE_TO_FIELD.get(role)
         el_id = {"when": "when", "venue": "venue"}.get(role, None) or (
             {"org": "org", "title": "title", "tagline": "tagline", "description": "description", "cta": "cta",
@@ -640,32 +684,54 @@ def run_import(call: Callable[[str, str], dict], blocks: List[dict], today: Opti
         if el_id and el_id not in used_roles and when_ok:
             if is_menu_doc:
                 geo = {k: v for k, v in geo.items() if k in ("colour",)}   # menus are re-flowed into a menu layout
-            if el_id == "cta" and geo.get("fill_plate"):
+            if geo.get("fill_plate"):                                     # a button/label plate stays with its text
                 geo["fill"] = geo.pop("fill_plate")
-            geo.pop("fill_plate", None)
+                if el_id != "cta":
+                    geo["h"] = round(b["h"], 4)
             if geo:
                 els[el_id] = geo
             used_roles.add(el_id)
             if field and not doc.get(field):
                 doc[field] = b["text"][:CONTENT_FIELDS[field]]
         elif role != "menu" or not is_menu_doc:
-            geo.pop("fill_plate", None)
+            plate = geo.pop("fill_plate", None)
+            if plate and b.get("shape") == "circle":                     # a round sticker: rebuild it as a badge
+                n = sum(1 for k in els if k.startswith("badge-")) + 1
+                els[f"badge-{n}"] = {"type": "badge", "text": b["text"][:60], **geo, "fill": plate, "h": round(b["h"], 4),
+                                     "w": round(b["w"], 4)}
+                continue
             n = sum(1 for k in els if k.startswith("text-")) + 1
-            els[f"text-{n}"] = {"type": "text", "text": b["text"][:200], **geo}
-    for i, o in enumerate((objects or [])[:12]):
-        if isinstance(o, dict) and str(o.get("src") or "").startswith("asset:"):
-            els[f"image-{i + 1}"] = {"type": "image", "src": o["src"], **{k: round(max(0.0, min(1.0, float(o.get(k) or 0))), 4)
-                                                                       for k in ("x", "y", "w", "h")}}
+            el = {"type": "text", "text": b["text"][:200], **geo}
+            if plate:
+                el.update(fill=plate, h=round(b["h"], 4), w=round(b["w"], 4))
+                if b.get("shape") == "rounded":
+                    el["radius"] = round(min(0.5 * b["h"], 0.25 * b["h"]), 4)
+            els[f"text-{n}"] = el
+    lettering, n_obj = [], 0
+    for o in (objects or [])[:24]:
+        if not (isinstance(o, dict) and str(o.get("src") or "").startswith("asset:")):
+            continue
+        geo = {k: round(max(0.0, min(1.0, float(o.get(k) or 0))), 4) for k in ("x", "y", "w", "h")}
+        if o.get("lettering"):          # stylised letters kept as a picture of the original lettering
+            lettering.append(re.sub(r"[^\w &'.,!-]", "", str(o.get("guess") or ""))[:40].strip())
+            els[f"lettering-{len(lettering)}"] = {"type": "image", "src": o["src"], **geo}
+        else:
+            n_obj += 1
+            els[f"image-{n_obj}"] = {"type": "image", "src": o["src"], **geo}
     if els:
         doc["elements"] = els
     if is_menu_doc:
         D.apply_menu_ops(doc, result.get("menu") or [], all_text)
     if background and str(background.get("image") or "").startswith("asset:"):
         doc["background"] = {"image": background["image"], "fit": "cover"}
+        doc["import"] = {"cleaned": background["image"]}
+        if str(background.get("original") or "").startswith("asset:"):
+            doc["import"]["original"] = background["original"]
     found = [FIELD_LABELS[f] for f in CONTENT_FIELDS if doc.get(f)]
+    n_text = len([k for k in els if not k.startswith(("image-", "lettering-"))])
     reply = (f"I rebuilt your image as an editable {'menu' if is_menu_doc else 'design'}: "
-             f"{len([k for k in els if not k.startswith('image-')])} text elements"
-             + (f", {len(objects or [])} cut-out object{'s' if len(objects or []) != 1 else ''}" if objects else "")
+             f"{n_text} text element{'s' if n_text != 1 else ''}"
+             + (f", {n_obj} cut-out object{'s' if n_obj != 1 else ''}" if n_obj else "")
              + (", and a cleaned background with the text removed" if background else "") + ". ")
     if found:
         reply += f"I read the {_join(found)}. "
@@ -673,6 +739,15 @@ def run_import(call: Callable[[str, str], dict], blocks: List[dict], today: Opti
         reply += f"The menu has {D.menu_item_count(doc)} items in a Classic menu layout using your colours. "
     reply += ("Fonts can't be detected from an image, so I used a close default: ask for any font by name. "
               "Click any element to select it, or ask me to move, restyle or rewrite it.")
+    if lettering:
+        shown = [f"“{g}”" for g in lettering if len(g) >= 2][:3]
+        reply += (f" {len(lettering)} piece{'s' if len(lettering) != 1 else ''} of stylised lettering "
+                  f"{'were' if len(lettering) != 1 else 'was'} kept as {'pictures' if len(lettering) != 1 else 'a picture'} "
+                  f"of the original letters{(' (I read ' + ', '.join(shown) + '?)') if shown else ''}: tell me the exact "
+                  "words if you want them as editable text.")
+    doubtful = [b["text"] for b in blocks if float(b.get("conf") or 100) < 75][:3]
+    if doubtful:
+        reply += " Please check " + ", ".join(f"“{t[:30]}”" for t in doubtful) + ": I wasn't sure I read it right."
     if rejected:
         reply += f" I couldn't read the {_join([FIELD_LABELS[f] for f in rejected])} reliably, so please type it."
     return {"reply": reply, "poster": doc, "missing": missing_fields(doc), "suggestions": suggestions_for(doc)}
