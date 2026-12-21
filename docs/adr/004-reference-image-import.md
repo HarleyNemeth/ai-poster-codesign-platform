@@ -28,7 +28,7 @@ The pipeline is `app/static/importer.js`. It's lazy-loaded and runs entirely in 
 
 ## Alternatives considered
 - **Qwen-Image-Layered** (Apache-2.0) gives much better layer decomposition, but it's a 20B model that needs a GPU, so it's not free to host. Kept as an optional "high fidelity" path for later.
-- **PaddleOCR.js** is more accurate on stylised text but a much larger download. It's a candidate if Tesseract proves weak on real the design company references.
+- **PaddleOCR.js** is more accurate on stylised text but a much larger download. It's a candidate if Tesseract proves weak on real references from the design company.
 - **A vision LLM reading the image:** this needs image upload to a third party (privacy) and the free vision quotas are small. It may later *propose* layouts, with OCR still providing the text.
 - **LaMa / SAM in ONNX** give better inpainting and click-to-isolate, at 50–200 MB model downloads. They're the next step (M5) once WebGPU coverage is confirmed.
 

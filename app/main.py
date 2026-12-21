@@ -1,6 +1,5 @@
-# main.py
-# Ported from legacy/Backend/main.py (FYP submission). Behaviour is kept the same
-# except for the deployment changes and "quick win" fixes listed in docs/LEGACY_AUDIT.md.
+"""FastAPI application: the AI endpoints (/chat, /import/analyse), the print pipeline (/print/*), the static UI
+and an SSRF-safe image proxy. Grew out of legacy/Backend/main.py (the FYP backend); see docs/LEGACY_AUDIT.md."""
 import base64
 import ipaddress
 import json
@@ -10,7 +9,6 @@ import re
 import socket
 import threading
 import time
-import uuid
 from pathlib import Path
 from typing import Dict, List, Literal, Optional
 from urllib.parse import urlparse
@@ -201,105 +199,6 @@ def get_providers() -> List[Provider]:
     return providers
 
 
-# Constants
-
-TEMPLATES = ["government", "modern", "minimal", "vibrant", "corporate", "dark_mode"]
-DEFAULT_TEMPLATE = "modern"
-
-TEMPLATE_GUIDE = """
-- government: official public-sector notices and services (councils, NHS, GOV.UK style).
-- modern: educational and professional events such as workshops, talks and courses.
-- minimal: general community events and meetups where clarity matters most.
-- vibrant: high-attention events: urgent notices, awareness campaigns, festivals, parties.
-- corporate: formal organisational events: career fairs, recruitment, internships, networking.
-- dark_mode: digital and tech events, online launches, gaming, night-time events.
-"""
-
-
-# Plan phase - Template inference
-
-PLAN_PROMPT = f"""
-You are an AI design planner. ONLY output JSON.
-
-Allowed templates are EXACTLY:
-{TEMPLATES}
-
-When to use each template:
-{TEMPLATE_GUIDE}
-
-Given a free-text event description, return:
-
-{{
- "template_suggestion": "<one of {TEMPLATES}>",
- "palette_suggestion": "govuk_default | govuk_high_contrast | brand_safe | dark_mode",
- "template_rationale": "Explain in ONE sentence why the chosen template fits.",
- "ask_government_guidelines": true,
- "needs_more_info": true or false
-}}
-
-Rules:
-- ALWAYS return a template_suggestion.
-- Choose the template that best matches the event context using the guide above.
-- If unsure, choose "{DEFAULT_TEMPLATE}".
-- If template_suggestion is "dark_mode", palette_suggestion MUST be "dark_mode".
-- NEVER invent templates.
-"""
-
-# Collect phase — Data extraction
-
-COLLECT_PROMPT = """
-You are an AI field extractor. ONLY output JSON.
-
-Extract structured event information from natural language or key:value text.
-Preserve the user's original capitalisation and spelling for names, titles and places.
-
-Required:
-- event_title
-- event_description
-- date
-- time
-- location
-
-Optional (include only if the user provided them):
-- organisation_name
-- call_to_action   (short button text, e.g. "Book your place")
-- cta_url          (a web address)
-- cta_phone        (a phone number)
-- cta_email        (an email address)
-
-Rules:
-- Infer missing labels.
-- Do NOT require repetition.
-- Never invent values that the user did not give.
-
-Always return every field you could extract.
-If ANY required field is missing, ALSO include:
-"follow_up": [list of ONLY the missing required field names]
-"""
-
-
-# Refine phase — layout operations (unchanged; refine is a known limitation)
-
-REFINE_PROMPT = """
-You are an AI layout-ops generator. ONLY output JSON.
-
-Return layout_ops or an empty list.
-"""
-
-
-# Models
-
-class ChatMessage(BaseModel):
-    role: Literal["system", "user", "assistant"]
-    content: str
-
-
-class GenerateRequest(BaseModel):
-    conversation: List[ChatMessage] = Field(default_factory=list)
-    prev_data: Optional[dict] = None
-    mode: Optional[str] = "plan"
-
-
 # Utilities
 
 def parse_json_strict(text: str) -> dict:
@@ -316,17 +215,6 @@ def parse_json_strict(text: str) -> dict:
     if not isinstance(data, dict):
         raise ValueError("Model returned JSON that is not an object")
     return data
-
-
-def merge_user_messages(conv):
-    return "\n".join(m.content.strip() for m in conv if m.role == "user" and m.content.strip())
-
-
-def normalize_text(s):
-    if not s:
-        return ""
-    s = re.sub(r"\s*,\s*,+", ", ", s)
-    return s.strip()
 
 
 # Output budget for a /chat turn. Groq counts max_tokens against its tokens-per-minute limit, so keep it lean:
@@ -381,7 +269,7 @@ def call_llm(providers: List[Provider], system_prompt: str, user_text: str, max_
     raise last_error or LLMError(429, "All models are cooling down after hitting their quota")
 
 
-# Abuse protection: per-client and global request budgets for /generate (in memory, per instance).
+# Abuse protection: per-client and global request budgets for the AI endpoints (in memory, per instance).
 # The global daily cap protects the shared free AI quota even if per-client limits are evaded.
 
 RATE_PER_MINUTE = int(os.getenv("RATE_LIMIT_PER_MINUTE", "15"))
@@ -442,75 +330,8 @@ def health():
     }
 
 
-# /generate — main endpoint
-
-@app.post("/generate")
-def generate(req: GenerateRequest, request: Request):
-    providers = get_providers()
-    if not providers:
-        raise HTTPException(503, "LLM not configured")
-
-    limited = check_rate_limit(request)
-    if limited:
-        return JSONResponse(status_code=429, content={"error": "rate_limited", "detail": limited})
-
-
-    mode = (req.mode or "plan").lower()
-    # Keep the user's original casing for the LLM (titles, names, places).
-    user_text = normalize_text(merge_user_messages(req.conversation))
-
-    prev_template = None
-    government_choice = None
-    if req.prev_data:
-        prev_template = req.prev_data.get("template")
-        government_choice = req.prev_data.get("government_style")
-
-    # Government override: explicit opt-in recorded by the UI's gov-check step
-    if mode == "plan" and government_choice is True:
-        return {
-            "template_suggestion": "government",
-            "palette_suggestion": "govuk_default",
-            "template_rationale": "User opted to follow government design standards.",
-            "ask_government_guidelines": False,
-            "needs_more_info": False,
-        }
-
-    try:
-        if mode == "plan":
-            result = call_llm(providers, PLAN_PROMPT, user_text or "event poster", 1500)
-            if result.get("template_suggestion") not in TEMPLATES:
-                result["template_suggestion"] = prev_template or DEFAULT_TEMPLATE
-            if result["template_suggestion"] == "dark_mode":
-                result["palette_suggestion"] = "dark_mode"
-            # Always ask the government question once
-            result["ask_government_guidelines"] = True
-            return result
-
-        # COLLECT / REFINE — persist template
-        sys_prompt = COLLECT_PROMPT if mode == "collect" else REFINE_PROMPT
-        result = call_llm(providers, sys_prompt, user_text, 1500)
-    except LLMError as e:
-        if e.status_code == 429:
-            log.warning("LLM rate limited: %s", e)
-            return JSONResponse(
-                status_code=429,
-                content={"error": "rate_limited", "detail": "The free AI quota is busy. Please wait a minute and try again."},
-            )
-        log.error("LLM request failed: %s", e)
-        raise HTTPException(502, "LLM request failed")
-    except ValueError:
-        log.exception("LLM returned invalid JSON")
-        raise HTTPException(502, "LLM returned invalid JSON")
-
-    if prev_template and "template_suggestion" not in result:
-        result["template_suggestion"] = prev_template
-
-    return result
-
-
 # /chat: the conversation engine (assistant.py). One LLM call per user turn; the server
-# validates, grounds and merges the change set and writes the reply. /generate above is kept
-# for API compatibility with the FYP (Appendix B tests).
+# validates, grounds and merges the change set and writes the reply.
 
 class ChatRequest(BaseModel):
     message: str = Field(max_length=2000)
@@ -777,51 +598,3 @@ async def img_proxy(url: str):
     except httpx.HTTPError as e:
         log.warning("Image proxy failed for %s: %s", url, e)
         raise HTTPException(502, "Proxy error")
-
-
-# Storing PNG + PNG download (kept for API compatibility; the new UI downloads in-browser)
-
-PNG_STORE: Dict[str, Dict[str, object]] = {}
-PNG_TTL = 600
-MAX_PNG_BYTES = 8 * 1024 * 1024
-MAX_PNG_ENTRIES = 20  # bounds memory on the 512 MB free instance
-
-
-def cleanup_png():
-    now = time.time()
-    for k, v in list(PNG_STORE.items()):
-        if now - v["ts"] > PNG_TTL:
-            PNG_STORE.pop(k, None)
-
-
-@app.post("/store-png")
-async def store_png(payload: dict, request: Request):
-    cleanup_png()
-    data_url = payload.get("data_url", "")
-    m = re.match(r"^data:image/(png|jpeg);base64,(.+)$", data_url, flags=re.I)
-    if not m:
-        raise HTTPException(400, "Invalid data URL")
-    try:
-        data = base64.b64decode(m.group(2), validate=True)
-    except ValueError:
-        raise HTTPException(400, "Invalid base64 data")
-    if len(data) > MAX_PNG_BYTES:
-        raise HTTPException(413, "Image too large")
-    while len(PNG_STORE) >= MAX_PNG_ENTRIES:  # evict oldest
-        PNG_STORE.pop(min(PNG_STORE, key=lambda k: PNG_STORE[k]["ts"]), None)
-
-    fid = str(uuid.uuid4())
-    PNG_STORE[fid] = {"bytes": data, "ts": time.time()}
-    return {"download_url": str(request.url_for("download_png", fid=fid))}
-
-
-@app.get("/dl/{fid}", name="download_png")
-def download_png(fid: str):
-    item = PNG_STORE.pop(fid, None)
-    if not item:
-        raise HTTPException(404, "Not found or expired")
-    return Response(
-        content=item["bytes"],
-        media_type="image/png",
-        headers={"Content-Disposition": 'attachment; filename="poster.png"'},
-    )

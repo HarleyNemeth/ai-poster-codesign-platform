@@ -14,11 +14,12 @@ This is the working checklist for [`EVOLUTION_PLAN.md`](EVOLUTION_PLAN.md), appr
 - Everything is **zero-cost**, with an open-weight model as the default.
 
 ## Discovery (with the design company, no code)
-- [x] Public desk research (local notes). Their published spec is PDF only, 300 dpi, 3 mm bleed and cut marks; **PNG isn't accepted**
+- [x] Public desk research (kept locally). Their published spec is PDF only, 300 dpi, 3 mm bleed and cut marks; **PNG isn't accepted**
 - [ ] Print spec sheet details not public: PDF/X flavour, CMYK profile, litho vs digital, safe zone (deferred; the user will provide these later)
 - [ ] 5–10 anonymised past jobs (menus, posters, banners), including the AI reference images clients brought in
 - [ ] Common banner sizes, materials and viewing distances
-- [ ] Permission to name the design company in the portfolio; choose a product name
+- [x] The partner is referred to publicly only as "a graphic design company"
+- [ ] Choose a product name
 - [ ] Accounts: retry the Groq sign-up; create a free Cloudflare account
 
 ## M0: Stabilise the prototype → `v0.1-prototype`
@@ -41,7 +42,7 @@ This is the working checklist for [`EVOLUTION_PLAN.md`](EVOLUTION_PLAN.md), appr
 - [ ] Design Document JSON Schema v1, with generated Pydantic and TS types
 - [ ] Tooling: ruff, mypy, TS strict mode, pre-commit, licence allow-list check
 - [x] LLM router (quotas, cooldowns, auth/retired-model benching) and conversation eval harness (`tests/eval/`, 20 scenarios)
-- [ ] **Spike:** one real the design company menu, hand-built as a Design Document, rendered to SVG and a PDF with bleed, then test-printed
+- [ ] **Spike:** one real menu from the design company, hand-built as a Design Document, rendered to SVG and a PDF with bleed, then test-printed
 
 ## M2: Menu co-design MVP
 - [x] Menu layout recipes (classic, columns, modern; 4 menu presets; sections, prices with leaders, dietary tags + legend, grow-to-fill)
@@ -57,7 +58,7 @@ This is the working checklist for [`EVOLUTION_PLAN.md`](EVOLUTION_PLAN.md), appr
 - [x] ReportLab + pikepdf PDF: 3 mm bleed, crop marks, TrimBox/BleedBox, embedded fonts, vector text (ADR-005)
 - [x] Optional CMYK with ICC output intent (FOGRA39 from CTAN colorprofiles), PDF/X-4 structure, K-only black text
 - [x] Preflight report (bleed, effective DPI, text size, trim/safe zone, real-background contrast, ink coverage); "is it ready to print?"
-- [x] Structural PDF tests in pytest and CI (`test_print_pdf.py`, `check_print.py`); veraPDF can't validate PDF/X, so the external PDF/X check is the the design company prepress trial below
+- [x] Structural PDF tests in pytest and CI (`test_print_pdf.py`, `check_print.py`); veraPDF can't validate PDF/X, so the external PDF/X check is the design company's prepress trial below
 - [ ] Vector shapes/plates (today they are in the 300 dpi art layer); the design company's own press profile
 - [ ] Meets the design company's published spec (PDF, 300 dpi, 3 mm bleed, cut marks), and a real print is accepted by the design company
 

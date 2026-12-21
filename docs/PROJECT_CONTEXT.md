@@ -2,7 +2,7 @@
 
 **Origin:** BSc Computer Science final-year project (Nottingham Trent University, 2026).
 The title was *"Accessible Poster Generation Through Conversational AI Co-Design"*, supervised by Dr Pratik Vyas.
-The full report is in `docs/reference/` (the `.docx` original plus a plain-text extract for searching).
+The full report is kept locally in `docs/reference/` and is not published in this repository.
 
 ## The idea
 

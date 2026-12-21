@@ -52,6 +52,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - The router uses `qwen/qwen3.8-27b` on Groq (`qwen3-32b` was retired). A 404 benches a model for an hour, and a 401/403 benches the whole provider.
 - The poster is a fixed A4 page scaled to fit the preview. PNG export is 2382×3369 px (about 288 DPI).
 - Layout composition fills the page instead of stretching rows.
+### Changed
+- README rewritten for public release: the dissertation (problem, approach, tools, results, lessons), continued development, comparison with existing tools, architecture, testing evidence, skills and limitations.
+- The chat shows uploads as "Attached: name" and print-check items as "Fix / Check / Note" (no emoji or dingbats).
+### Removed
+- The desk research note about the partner studio is now kept locally rather than published.
+- Legacy endpoints with no callers in the current UI: `/generate` (the FYP plan/collect/refine flow, plus its prompts) and `/store-png` + `/dl` (the server-side PNG store). The original code remains in `legacy/` and the `v0.1-prototype` tag; the router and rate-limit tests now run through `/chat`.
 ### Fixed
 - "Make this red" with an element selected sometimes recoloured the whole palette on the live model. Colour requests on a selection are now applied in code, with no model call.
 - Print PDF: html2canvas set the second line of tight headings slightly too low; vector text now matches the editor.

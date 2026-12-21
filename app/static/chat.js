@@ -248,7 +248,7 @@
   }
   function formatPreflight(rep) {
     if (!rep) return "";
-    const icon = { error: "✖", warning: "▲", info: "·" };
+    const icon = { error: "Fix:", warning: "Check:", info: "Note:" };
     const lines = (rep.items || []).filter(i => i.level !== "info").slice(0, 8).map(i => `${icon[i.level]} ${i.message}`);
     const info = (rep.items || []).filter(i => i.level === "info").map(i => `${icon.info} ${i.message}`);
     return [`**Print check:** ${rep.summary}`, ...lines, ...info].join("\n");
@@ -345,7 +345,7 @@
     if (!file || !/^image\//.test(file.type)) { appendToChat("assistant", "Please choose an image file (JPG, PNG or WebP)."); return; }
     if (file.size > 15 * 1024 * 1024) { appendToChat("assistant", "That image is over 15 MB. Please use a smaller one."); return; }
     pending = file;
-    appendToChat("user", `📎 ${file.name}`);
+    appendToChat("user", `Attached: ${file.name}`);
     appendToChat("assistant", "Got it. What should I do with this image? I can **rebuild it as an editable design** " +
       "(text, shapes and background become separate pieces you can change), use it as the **background**, add it as a " +
       "**picture**, or use it as your **logo**. The image stays in your browser.");

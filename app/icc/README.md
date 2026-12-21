@@ -13,4 +13,4 @@ Both come from CTAN `support/colorprofiles` (version 20181105): https://ctan.org
 - **Origin:** Argyll Color Management System, copyright (c) 1997–2015 Graeme W. Gill.
 - **Licence:** MIT-style. Permission is granted to use, copy, modify and distribute, provided the copyright notice is kept.
 
-When the design company provides their press profile, add it here and select it in `app/print_pdf.py`.
+When the partner design company provides its press profile, add it here and select it in `app/print_pdf.py`.

@@ -67,5 +67,5 @@ A **hybrid**: the browser describes the page and the server typesets it.
 - − The server now does CPU work: about 0.5 s for A5 at 150 dpi locally, more for large formats. One job runs at a time (a semaphore) to stay inside 512 MB.
 - − The design's rendered art layer is sent to the server for PDF building. It's processed in memory and never stored. Original uploads stay in the browser.
 - − Text with effects stays raster (300 dpi), with html2canvas's small line-position drift.
-- − FOGRA39 is a generic coated-paper condition. the design company's own press profile should replace it once known.
+- − FOGRA39 is a generic coated-paper condition. The design company's own press profile should replace it once known.
 - − The PDF/X-4 claim is structural. Full conformance will be confirmed by a real prepress check at the design company (open M3 item).

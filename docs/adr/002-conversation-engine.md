@@ -35,5 +35,5 @@ One `POST /chat` call per user message, implemented in `app/assistant.py`.
 - **Measurement:**
   - `tests/eval/conversations.json` holds 20 regression scenarios taken from the live failures, run against real models (`tests/eval/run_eval.py`). The result is 58/58 on the gpt-oss / Qwen chain.
   - `tests/e2e/fake_llm.py` emulates the protocol, so the browser E2E runs deterministically in CI.
-- **Compatibility:** the legacy `/generate` endpoint is kept for the FYP Appendix B API tests.
+- **Compatibility:** the legacy `/generate` endpoint was kept for the FYP Appendix B API tests until the public release (2026-12-21). It was then removed along with the unused PNG store; the original lives on in `legacy/` and the `v0.1-prototype` tag.
 - **Next step:** this is the bridge to M2. The same contract becomes typed ops on the Design Document, and `style` and `content` become `update` ops on element ids.

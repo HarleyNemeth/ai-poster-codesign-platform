@@ -1,7 +1,7 @@
 # Legacy code audit (FYP submission, April 2026)
 
-Code reviewed: `legacy/` (an unmodified copy of `the submitted source archive`).
-Test case IDs (TC-xx) refer to Appendix A/B of the dissertation report (`docs/reference/`).
+Code reviewed: `legacy/` (an unmodified copy of the submitted source archive).
+Test case IDs (TC-xx) refer to Appendix A/B of the dissertation report (kept locally, not published).
 
 The report says the failures were "incomplete implementation rather than fundamental architectural flaws".
 That holds up: almost every failed test traces back to a specific mismatch between the components.

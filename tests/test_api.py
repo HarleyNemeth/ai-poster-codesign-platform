@@ -54,12 +54,9 @@ def llm(monkeypatch):
     return install
 
 
-def gen(client, text, mode="plan", prev=None):
-    return client.post("/generate", json={
-        "conversation": [{"role": "user", "content": text}],
-        "prev_data": prev,
-        "mode": mode,
-    })
+def gen(client, text, poster=None, **kw):
+    """One /chat turn (the router, rate limits and error mapping sit in front of every AI endpoint)."""
+    return client.post("/chat", json={"message": text, "poster": poster or {}}, **kw)
 
 
 def test_health(client, monkeypatch):
@@ -83,60 +80,6 @@ def test_no_token_gives_503(client, monkeypatch):
     assert gen(client, "a bake sale").status_code == 503
 
 
-def test_plan_returns_valid_template(client, llm):
-    llm({"template_suggestion": "vibrant", "palette_suggestion": "brand_safe", "template_rationale": "x"})
-    body = gen(client, "Summer festival").json()
-    assert body["template_suggestion"] == "vibrant"
-    assert body["ask_government_guidelines"] is True
-
-
-def test_plan_accepts_dark_mode_and_forces_palette(client, llm):
-    llm({"template_suggestion": "dark_mode", "palette_suggestion": "brand_safe"})
-    body = gen(client, "Online gaming tournament").json()
-    assert body["template_suggestion"] == "dark_mode"
-    assert body["palette_suggestion"] == "dark_mode"
-    assert "dark_mode" in main.PLAN_PROMPT
-
-
-def test_plan_invalid_template_falls_back(client, llm):
-    llm({"template_suggestion": "sparkly"})
-    assert gen(client, "Something").json()["template_suggestion"] == main.DEFAULT_TEMPLATE
-
-
-def test_plan_no_longer_forced_to_government_by_keywords(client, llm):
-    fake = llm({"template_suggestion": "modern"})
-    body = gen(client, "Please follow up: I agree it's a coding workshop").json()
-    assert body["template_suggestion"] == "modern"
-    assert len(fake.payloads) == 1  # the LLM was actually consulted
-
-
-def test_government_override_from_prev_data(client, llm):
-    fake = llm({"template_suggestion": "modern"})
-    body = gen(client, "anything", prev={"government_style": True}).json()
-    assert body["template_suggestion"] == "government"
-    assert fake.payloads == []
-
-
-def test_collect_preserves_case(client, llm):
-    fake = llm({"event_title": "Nottingham Coding Club"})
-    gen(client, "Nottingham Coding Club on Friday", mode="collect")
-    sent = fake.payloads[0]["messages"][1]["content"]
-    assert sent == "Nottingham Coding Club on Friday"
-
-
-def test_collect_returns_follow_up_and_persists_template(client, llm):
-    llm({"event_title": "Bake Sale", "follow_up": ["date", "time", "location"]})
-    body = gen(client, "Bake Sale", mode="collect", prev={"template": "minimal"}).json()
-    assert body["follow_up"] == ["date", "time", "location"]
-    assert body["event_title"] == "Bake Sale"
-    assert body["template_suggestion"] == "minimal"
-
-
-def test_collect_prompt_requests_cta_fields():
-    for field in ("call_to_action", "cta_url", "cta_phone", "cta_email", "organisation_name"):
-        assert field in main.COLLECT_PROMPT
-
-
 def test_rate_limit_maps_to_429(client, monkeypatch):
     class Limited:
         def complete(self, payload):
@@ -147,18 +90,6 @@ def test_rate_limit_maps_to_429(client, monkeypatch):
     r = gen(client, "festival")
     assert r.status_code == 429
     assert r.json()["error"] == "rate_limited"
-
-
-def test_store_png_invalid_gives_400(client):
-    assert client.post("/store-png", json={"data_url": "data:text/plain;base64,aGk="}).status_code == 400
-
-
-def test_store_png_roundtrip_single_use(client):
-    png = "data:image/png;base64,iVBORw0KGgo="
-    url = client.post("/store-png", json={"data_url": png}).json()["download_url"]
-    path = "/" + url.split("/", 3)[3]
-    assert client.get(path).status_code == 200
-    assert client.get(path).status_code == 404
 
 
 @pytest.mark.parametrize("url", [
@@ -208,13 +139,13 @@ def test_fallback_chain_on_timeout_and_quota(client, monkeypatch):
                 raise main.LLMError(504, "timed out")
             if payload["model"] == "quota-model":
                 raise main.LLMError(429, "daily quota")
-            return '{"template_suggestion": "minimal"}'
+            return '{"intent": "other"}'
 
     flaky = Flaky()
     monkeypatch.setenv("LLM_API_KEY", "k")
     monkeypatch.setattr(main, "FALLBACK_MODELS", ["quota-model", "fast-model"])
     monkeypatch.setattr(main, "get_llm", lambda: flaky)
-    assert gen(client, "meetup").json()["template_suggestion"] == "minimal"
+    assert gen(client, "meetup").status_code == 200
     assert flaky.models == [main.MODEL_NAME, "quota-model", "fast-model"]
 
 
@@ -266,7 +197,7 @@ def test_invalid_model_json_gives_502(client, monkeypatch):
     assert gen(client, "x").status_code == 502
 
 
-# ---------- M0: provider router, cooldowns, rate limits, PNG store cap ----------
+# ---------- provider router, cooldowns, rate limits ----------
 
 def test_open_weight_provider_tried_before_custom(client, monkeypatch):
     calls = []
@@ -279,7 +210,7 @@ def test_open_weight_provider_tried_before_custom(client, monkeypatch):
     class Custom:
         def complete(self, payload):
             calls.append(("custom", payload["model"]))
-            return '{"template_suggestion": "minimal"}'
+            return '{"intent": "other"}'
 
     monkeypatch.setenv("GROQ_API_KEY", "g")
     monkeypatch.setenv("GROQ_MODELS", "m1,m2")
@@ -287,7 +218,7 @@ def test_open_weight_provider_tried_before_custom(client, monkeypatch):
     monkeypatch.setattr(main, "FALLBACK_MODELS", [])
     main._preset_clients["groq"] = Groq()
     monkeypatch.setattr(main, "get_llm", lambda: Custom())
-    assert gen(client, "meetup").json()["template_suggestion"] == "minimal"
+    assert gen(client, "meetup").status_code == 200
     assert calls == [("groq", "m1"), ("groq", "m2"), ("custom", main.MODEL_NAME)]
 
 
@@ -299,7 +230,7 @@ def test_quota_hit_model_is_skipped_during_cooldown(client, monkeypatch):
             calls.append(payload["model"])
             if payload["model"] == main.MODEL_NAME:
                 raise main.LLMError(429, "quota")
-            return '{"template_suggestion": "minimal"}'
+            return '{"intent": "other"}'
 
     monkeypatch.setenv("LLM_API_KEY", "k")
     monkeypatch.setattr(main, "FALLBACK_MODELS", ["backup"])
@@ -337,7 +268,7 @@ def test_cloudflare_needs_account_and_ollama_needs_url(monkeypatch):
 
 
 def test_per_client_rate_limit(client, llm, monkeypatch):
-    fake = llm({"template_suggestion": "minimal"})
+    fake = llm({"intent": "other"})
     monkeypatch.setattr(main, "RATE_PER_MINUTE", 2)
     assert gen(client, "a").status_code == 200
     assert gen(client, "b").status_code == 200
@@ -347,19 +278,11 @@ def test_per_client_rate_limit(client, llm, monkeypatch):
 
 
 def test_global_daily_cap(client, llm, monkeypatch):
-    llm({"template_suggestion": "minimal"})
+    llm({"intent": "other"})
     monkeypatch.setattr(main, "GLOBAL_PER_DAY", 1)
     assert gen(client, "a").status_code == 200
-    r = client.post("/generate", json={"conversation": [], "mode": "plan"}, headers={"X-Forwarded-For": "9.9.9.9"})
+    r = gen(client, "c", headers={"X-Forwarded-For": "9.9.9.9"})
     assert r.status_code == 429
-
-
-def test_png_store_is_bounded(client, monkeypatch):
-    monkeypatch.setattr(main, "MAX_PNG_ENTRIES", 3)
-    main.PNG_STORE.clear()
-    for _ in range(5):
-        assert client.post("/store-png", json={"data_url": "data:image/png;base64,iVBORw0KGgo="}).status_code == 200
-    assert len(main.PNG_STORE) == 3
 
 
 def test_invalid_json_or_json_mode_failure_tries_next_model(client, monkeypatch):
@@ -372,12 +295,12 @@ def test_invalid_json_or_json_mode_failure_tries_next_model(client, monkeypatch)
                 return "Sure! Here is your poster plan."       # not JSON
             if payload["model"] == "m2":
                 raise main.LLMError(400, 'LLM HTTP 400: {"error":{"code":"json_validate_failed"}}')
-            return '{"template_suggestion": "minimal"}'
+            return '{"intent": "other"}'
 
     monkeypatch.setenv("GROQ_API_KEY", "g")
     monkeypatch.setenv("GROQ_MODELS", "m1,m2,m3")
     main._preset_clients["groq"] = Groq()
-    assert gen(client, "meetup").json()["template_suggestion"] == "minimal"
+    assert gen(client, "meetup").status_code == 200
     assert calls == ["m1", "m2", "m3"]
 
 
@@ -394,8 +317,8 @@ def test_provider_auth_error_skips_to_next_provider(client, monkeypatch):
     monkeypatch.setenv("LLM_API_KEY", "k")
     monkeypatch.setattr(main, "FALLBACK_MODELS", [])
     main._preset_clients["groq"] = Groq()
-    monkeypatch.setattr(main, "get_llm", lambda: FakeLLM({"template_suggestion": "modern"}))
-    assert gen(client, "meetup").json()["template_suggestion"] == "modern"
+    monkeypatch.setattr(main, "get_llm", lambda: FakeLLM({"intent": "other"}))
+    assert gen(client, "meetup").status_code == 200
     assert calls == [("groq", "m1")]  # rest of the failing provider skipped
-    assert gen(client, "meetup").json()["template_suggestion"] == "modern"
+    assert gen(client, "meetup").status_code == 200
     assert calls == [("groq", "m1")]  # a rejected key benches the whole provider on later requests too

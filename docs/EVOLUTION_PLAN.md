@@ -52,8 +52,8 @@ Harley wants it to become two things:
 | Accessibility | Contrast is checked only on title/body. Dark-mode labels are 1.26:1 and the vibrant title 3.89:1. | Keep the idea; **rewrite** as a validator over all colour pairs |
 | State | Client-side flags in chat.js; the whole conversation is re-sent each turn | **Replace** with explicit session and document state |
 | LLM | Proprietary Gemini free tier with per-model daily quotas (20/day on some models) | Keep the client abstraction; **add a multi-provider router, open-weight first** |
-| Security | SSRF-guarded proxy ✓, no secrets in repo ✓. The in-memory PNG store is unbounded (DoS risk). There's no rate limiting on `/generate`, so anyone can drain the quota. | Add per-IP rate limits and request size caps |
-| Licences | html2canvas (MIT) ✓, fonts are the system stack (no licensing issue but not controllable) | Move to bundled **OFL** fonts |
+| Security | SSRF-guarded proxy (in place); no secrets in repo (in place). The in-memory PNG store is unbounded (DoS risk). There's no rate limiting on `/generate`, so anyone can drain the quota. | Add per-IP rate limits and request size caps |
+| Licences | html2canvas (MIT, fine); fonts are the system stack (no licensing issue but not controllable) | Move to bundled **OFL** fonts |
 
 **Worth keeping:**
 - The conversational workflow concept and the prompts (as a seed).
@@ -239,7 +239,7 @@ app/                   current prototype. Kept live until v1 replaces it, then m
   - Usability study at the design company, compared against the dissertation baseline.
   - Optional: generate AI imagery as assets only, via a free open model (e.g. Workers AI or Qwen-Image), with licence checks.
 
-**The MVP** is M0 to M3, scoped to **menus first**, with poster templates carried over. This mirrors a real the design company job: take the client's brief or reference, set up the layout, fill the content, let client and designer iterate, preflight, then send the PDF to print.
+**The MVP** is M0 to M3, scoped to **menus first**, with poster templates carried over. This mirrors a real job at the design company: take the client's brief or reference, set up the layout, fill the content, let client and designer iterate, preflight, then send the PDF to print.
 
 ### 3.4 Verification strategy
 - **Unit tests:** schema validation, op application, undo/redo, locks, contrast maths, geometry and unit conversion. Property tests (Hypothesis) for layout and fitting.
@@ -253,7 +253,7 @@ app/                   current prototype. Kept live until v1 replaces it, then m
   - veraPDF PDF/X validation also runs in CI.
 - **LLM evals:** a fixed dataset of briefs and edit commands, scored on schema-valid rate, op correctness, unintended-change rate (are locked elements untouched?) and latency. Runs nightly against the free providers, with results logged.
 - **E2E:** extend the Playwright harness. TC-01 to TC-20 stay as the regression baseline, plus new menu, banner and import scenarios.
-- **Qualitative:** a before/after benchmark against the dissertation (same briefs, legacy vs new), and timed tasks with the design company designers (time to print-ready, number of manual fixes, whether the printer accepted the file).
+- **Qualitative:** a before/after benchmark against the dissertation (same briefs, legacy vs new), and timed tasks with the design company's designers (time to print-ready, number of manual fixes, whether the printer accepted the file).
 
 ### 3.5 Risks and trade-offs
 - **Free-tier volatility** (already hit twice: GitHub Models retired, Gemini 20/day). Mitigations: a multi-provider router, open weights (portable), graceful degradation, manual editing that always works without AI, and self-hosting docs.
@@ -297,19 +297,19 @@ A PR template with a checklist enforces the same rule.
 ---
 
 ## Clarifying questions (open; answers refine M2 and M3)
-1. **the design company print spec:** which file format do they want (PDF/X-1a, X-4 or plain PDF)? Which CMYK profile and press or RIP (e.g. FOGRA39/51)? What bleed and safe zone? Can they share their spec sheet?
+1. **Print spec:** which file format do they want (PDF/X-1a, X-4 or plain PDF)? Which CMYK profile and press or RIP (e.g. FOGRA39/51)? What bleed and safe zone? Can they share their spec sheet?
 2. **Typical jobs:** can we get 5–10 past jobs (menus, posters, banners), anonymised? We'd use the briefs, the AI references clients brought in, and the final artwork as the benchmark and eval set. Is client consent needed?
 3. **Users:** is the public tool for any designer, or the design company's designers first? Are accounts or saved projects in the cloud needed, or is local plus file export enough for the MVP?
 4. **Banners:** which sizes and materials are the most common, and how far away are they viewed? This sets the DPI rules.
-5. **Name and branding** for the product, and is it OK to name the design company publicly in the portfolio?
+5. **Name and branding** for the product, and how to refer to the design company publicly (decided: only as "a graphic design company").
 6. **Retry Groq signup** (it gives open-weight models with about 1,000 requests/day). Also try a free Cloudflare account, which would be the second provider and could host the frontend.
 
 ## Recommended next steps (in order, after approval)
-1. **Discovery (no code):** gather the the design company spec sheet and 5–10 sample jobs; answer the questions above.
+1. **Discovery (no code):** gather the design company's spec sheet and 5–10 sample jobs; answer the questions above.
 2. **M0 stabilisation batch:** a small, low-risk change that fixes the live accessibility and layout defects, adds rate limiting and the open-weight providers, and tags `v0.1-prototype`. The portfolio stays credible while the rebuild happens.
 3. **M1 spike on the riskiest part, the print pipeline:**
    - Write ADR-001 (the Design Document schema) and ADR-002 (the print pipeline).
-   - Hand-build one real the design company menu as a Design Document, then render it to SVG and to a PDF with bleed and CMYK.
+   - Hand-build one real menu from the design company as a Design Document, then render it to SVG and to a PDF with bleed and CMYK.
    - Validate it with veraPDF and a **real test print at the design company**.
    - This de-risks the core claim before any editor UI is built.
 4. Then M2 (the menu editor and co-design ops), followed by README v1 using the outline above.

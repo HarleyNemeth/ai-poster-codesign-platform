@@ -2,6 +2,16 @@
 
 Newest entries first. Each entry gives the date, the milestone, what changed and why, and the evidence (tests, screenshots, live checks).
 
+## 2026-12-21: Public release preparation (639294d + cleanup)
+- **Live re-check:** the co-design suite with the real model scored **20/20** after the selection-colour fix (CD-02b now passes: "Coloured the venue #c0392b").
+- **Cleanup:**
+  - Removed `/generate`, `/store-png` and `/dl`, the FYP-era endpoints with no callers, along with their prompts and about 300 lines. The router and rate-limit tests were ported to `/chat`, giving 106 unit tests.
+  - pyflakes is clean.
+  - The partner-studio research note moved to local-only storage.
+  - Emoji and dingbats removed from the UI and docs.
+- **README:** rewritten as a structured portfolio document, with every figure taken from test logs.
+- **Evidence:** all five browser suites pass against the stub: renderer and designs show no failures, E2E 21/21, co-design 20/20, print 11/11.
+
 ## 2026-12-21: Import v2 and the print pipeline verified live (6bb1915)
 - **Live results:**
   - `check_print.py`: **11/11**. An A5 CMYK PDF/X-4 is built in 7.5 s on Render free (0.5 s locally). Fonts are fetched from Google Fonts and embedded, and every word can be extracted.
@@ -121,7 +131,7 @@ Newest entries first. Each entry gives the date, the milestone, what changed and
 - **Follow-up:** `/health` now reports the deployed commit (`version`), so live checks can confirm the build.
 - **Observation for M2:** dates are not normalised by the model ("14 March 2027"). The Design Document should store ISO dates and format them in the renderer.
 
-## 2026-12-21: M0 live verification and the design company research
+## 2026-12-21: M0 live verification and partner research
 - **Live (commit 595c5a0):**
   - `/health` shows the chain groq, then cloudflare, then custom (Gemini). Groq answers in about 1.2 s.
   - `check_renderer.py` against production passes everything: 12 template/viewport checks, empty states, and the export at 2382×3369 px.
@@ -131,7 +141,7 @@ Newest entries first. Each entry gives the date, the milestone, what changed and
   - On auth or unsupported-parameter errors it skips to the next provider.
   - pytest: 35 passed.
   - The live E2E now paces itself under the 15/minute per-client limit.
-- **the design company:** public desk research is in local notes. Key finding: they accept **PDF only (300 dpi, 3 mm bleed, cut marks)**, so the PDF export (M3) is required for real use.
+- **Partner studio:** public desk research (kept locally, not published). Key finding: they accept **PDF only (300 dpi, 3 mm bleed, cut marks)**, so the PDF export (M3) is required for real use.
 
 ## 2026-12-21: M0 stabilisation
 - **What:**
