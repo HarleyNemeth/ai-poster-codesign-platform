@@ -153,6 +153,7 @@
 
     if (res.status === 429) throw new Error(data?.detail || "The free AI quota is busy. Please wait a minute and try again.");
     if (res.status === 503) throw new Error("The AI service isn't configured right now. Please try again later.");
+    if (res.status === 502) throw new Error("The free AI service is busy or slow right now. Please send that message again.");
     if (!res.ok) throw new Error(`Something went wrong (HTTP ${res.status}). Please try again.`);
     if (!data) throw new Error("The server returned an unexpected response.");
 

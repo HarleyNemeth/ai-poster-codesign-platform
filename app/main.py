@@ -15,9 +15,6 @@ from typing import Dict, List, Literal, Optional
 from urllib.parse import urlparse
 
 import httpx
-from azure.ai.inference import ChatCompletionsClient
-from azure.core.credentials import AzureKeyCredential
-from azure.core.exceptions import HttpResponseError
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
@@ -47,15 +44,52 @@ if ALLOW_ORIGINS:
     )
 
 
-# LLM Setup (GitHub Models, free tier)
+# LLM Setup
+# Any OpenAI-compatible chat-completions provider. Default: Google Gemini free tier.
+# (The FYP used GitHub Models, which GitHub retired on 30 July 2026.)
 
-ENDPOINT = os.getenv("LLM_ENDPOINT", "https://models.github.ai/inference")
-MODEL_NAME = os.getenv("MODEL_NAME", "openai/gpt-4o-mini")
+ENDPOINT = os.getenv("LLM_ENDPOINT", "https://generativelanguage.googleapis.com/v1beta/openai").rstrip("/")
+MODEL_NAME = os.getenv("MODEL_NAME", "gemini-flash-lite-latest")
 USE_JSON_MODE = os.getenv("JSON_MODE", "1") == "1"
+REASONING_EFFORT = os.getenv("LLM_REASONING_EFFORT", "")  # e.g. "low"
+LLM_TIMEOUT = float(os.getenv("LLM_TIMEOUT", "20"))
+# Comma-separated models tried in order when the previous one is out of quota (429), times out or is
+# overloaded. Free-tier quotas are per model, so a chain multiplies the daily capacity.
+FALLBACK_MODELS = [m.strip() for m in os.getenv("LLM_FALLBACK_MODELS", "").split(",") if m.strip()]
+RETRYABLE_STATUS = {429, 500, 502, 503, 504}
 
 
-def github_token() -> str:
-    return os.getenv("GITHUB_TOKEN", "")
+def llm_api_key() -> str:
+    return os.getenv("LLM_API_KEY", "")
+
+
+class LLMError(Exception):
+    def __init__(self, status_code: int, message: str):
+        super().__init__(message)
+        self.status_code = status_code
+
+
+class OpenAICompatClient:
+    """Minimal client for POST {endpoint}/chat/completions. Returns the reply text."""
+
+    def __init__(self, endpoint: str, api_key: str):
+        self.url = f"{endpoint}/chat/completions"
+        self.http = httpx.Client(timeout=LLM_TIMEOUT, headers={"Authorization": f"Bearer {api_key}"})
+
+    def complete(self, payload: dict) -> str:
+        try:
+            r = self.http.post(self.url, json=payload)
+        except httpx.HTTPError as e:
+            raise LLMError(504, f"LLM request failed: {e}") from e
+        if r.status_code >= 400:
+            raise LLMError(r.status_code, f"LLM HTTP {r.status_code}: {r.text[:300]}")
+        try:
+            content = r.json()["choices"][0]["message"].get("content")
+        except (ValueError, KeyError, IndexError, TypeError) as e:
+            raise LLMError(502, f"Unexpected LLM response ({r.headers.get('content-type')}): {r.text[:200]!r}") from e
+        if not content:
+            raise LLMError(502, "LLM returned an empty reply")
+        return content
 
 
 _llm = None
@@ -64,10 +98,10 @@ _llm = None
 def get_llm():
     global _llm
     if _llm is None:
-        token = github_token()
-        if not token:
+        key = llm_api_key()
+        if not key:
             return None
-        _llm = ChatCompletionsClient(endpoint=ENDPOINT, credential=AzureKeyCredential(token))
+        _llm = OpenAICompatClient(ENDPOINT, key)
     return _llm
 
 
@@ -172,14 +206,20 @@ class GenerateRequest(BaseModel):
 
 # Utilities
 
-def parse_json_strict(text: str):
+def parse_json_strict(text: str) -> dict:
     try:
-        return json.loads(text)
+        data = json.loads(text)
     except (json.JSONDecodeError, TypeError):
         m = re.search(r"\{.*\}", text or "", flags=re.DOTALL)
         if not m:
             raise ValueError("Model returned non-JSON")
-        return json.loads(m.group(0))
+        data = json.loads(m.group(0))
+    # Some models wrap the object in a list: [{...}]
+    if isinstance(data, list) and data and isinstance(data[0], dict):
+        data = data[0]
+    if not isinstance(data, dict):
+        raise ValueError("Model returned JSON that is not an object")
+    return data
 
 
 def merge_user_messages(conv):
@@ -205,22 +245,33 @@ def call_llm(client, system_prompt: str, user_text: str, max_tokens: int):
     }
     if USE_JSON_MODE:
         payload["response_format"] = {"type": "json_object"}
-    resp = client.complete(payload)
-    return parse_json_strict(resp.choices[0].message.content)
+    if REASONING_EFFORT:
+        payload["reasoning_effort"] = REASONING_EFFORT
+    models = [MODEL_NAME] + [m for m in FALLBACK_MODELS if m != MODEL_NAME]
+    last_error = None
+    for model in models:
+        try:
+            return parse_json_strict(client.complete({**payload, "model": model}))
+        except LLMError as e:
+            if e.status_code not in RETRYABLE_STATUS:
+                raise
+            last_error = e
+            log.warning("Model %s failed (%s %s); trying next model", model, e.status_code, str(e)[:120])
+    raise last_error
 
 
 # Health check (replaces the /test and /coach endpoints the Wix code called)
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "llm_configured": bool(github_token())}
+    return {"status": "ok", "llm_configured": bool(llm_api_key()), "model": MODEL_NAME}
 
 
 # /generate — main endpoint
 
 @app.post("/generate")
 def generate(req: GenerateRequest):
-    if not github_token():
+    if not llm_api_key():
         raise HTTPException(503, "LLM not configured")
 
     client = get_llm()
@@ -249,7 +300,7 @@ def generate(req: GenerateRequest):
 
     try:
         if mode == "plan":
-            result = call_llm(client, PLAN_PROMPT, user_text or "event poster", 500)
+            result = call_llm(client, PLAN_PROMPT, user_text or "event poster", 1500)
             if result.get("template_suggestion") not in TEMPLATES:
                 result["template_suggestion"] = prev_template or DEFAULT_TEMPLATE
             if result["template_suggestion"] == "dark_mode":
@@ -260,15 +311,15 @@ def generate(req: GenerateRequest):
 
         # COLLECT / REFINE — persist template
         sys_prompt = COLLECT_PROMPT if mode == "collect" else REFINE_PROMPT
-        result = call_llm(client, sys_prompt, user_text, 700)
-    except HttpResponseError as e:
+        result = call_llm(client, sys_prompt, user_text, 1500)
+    except LLMError as e:
         if e.status_code == 429:
-            log.warning("LLM rate limited")
+            log.warning("LLM rate limited: %s", e)
             return JSONResponse(
                 status_code=429,
                 content={"error": "rate_limited", "detail": "The free AI quota is busy. Please wait a minute and try again."},
             )
-        log.exception("LLM request failed")
+        log.error("LLM request failed: %s", e)
         raise HTTPException(502, "LLM request failed")
     except ValueError:
         log.exception("LLM returned invalid JSON")

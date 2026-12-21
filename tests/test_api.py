@@ -1,7 +1,6 @@
 import json
 import sys
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -11,7 +10,7 @@ import main  # noqa: E402
 
 
 class FakeLLM:
-    """Stands in for ChatCompletionsClient; records payloads and returns canned JSON."""
+    """Stands in for OpenAICompatClient; records payloads and returns canned JSON."""
 
     def __init__(self, reply: dict):
         self.reply = reply
@@ -19,8 +18,7 @@ class FakeLLM:
 
     def complete(self, payload):
         self.payloads.append(payload)
-        msg = SimpleNamespace(content=json.dumps(self.reply))
-        return SimpleNamespace(choices=[SimpleNamespace(message=msg)])
+        return json.dumps(self.reply)
 
 
 @pytest.fixture
@@ -32,7 +30,7 @@ def client():
 def llm(monkeypatch):
     def install(reply):
         fake = FakeLLM(reply)
-        monkeypatch.setenv("GITHUB_TOKEN", "test-token")
+        monkeypatch.setenv("LLM_API_KEY", "test-token")
         monkeypatch.setattr(main, "get_llm", lambda: fake)
         return fake
     return install
@@ -47,10 +45,11 @@ def gen(client, text, mode="plan", prev=None):
 
 
 def test_health(client, monkeypatch):
-    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
     r = client.get("/health")
     assert r.status_code == 200
-    assert r.json() == {"status": "ok", "llm_configured": False}
+    assert r.json()["status"] == "ok"
+    assert r.json()["llm_configured"] is False
 
 
 def test_pages_served(client):
@@ -62,7 +61,7 @@ def test_pages_served(client):
 
 
 def test_no_token_gives_503(client, monkeypatch):
-    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
     assert gen(client, "a bake sale").status_code == 503
 
 
@@ -121,15 +120,11 @@ def test_collect_prompt_requests_cta_fields():
 
 
 def test_rate_limit_maps_to_429(client, monkeypatch):
-    from azure.core.exceptions import HttpResponseError
-
     class Limited:
         def complete(self, payload):
-            err = HttpResponseError(message="Too many requests")
-            err.status_code = 429
-            raise err
+            raise main.LLMError(429, "Too many requests")
 
-    monkeypatch.setenv("GITHUB_TOKEN", "test-token")
+    monkeypatch.setenv("LLM_API_KEY", "test-token")
     monkeypatch.setattr(main, "get_llm", lambda: Limited())
     r = gen(client, "festival")
     assert r.status_code == 429
@@ -158,3 +153,96 @@ def test_store_png_roundtrip_single_use(client):
 ])
 def test_img_proxy_rejects_bad_or_private_urls(client, url):
     assert client.get("/img-proxy", params={"url": url}).status_code == 400
+
+
+def test_openai_compat_client_parses_reply_and_errors(monkeypatch):
+    import httpx
+
+    def handler(request):
+        assert request.url.path.endswith("/chat/completions")
+        assert request.headers["authorization"] == "Bearer k"
+        body = json.loads(request.content)
+        if body["model"] == "limited":
+            return httpx.Response(429, json={"error": "rate"})
+        if body["model"] == "plain":
+            return httpx.Response(200, text="OK")
+        return httpx.Response(200, json={"choices": [{"message": {"content": '{"a": 1}'}}]})
+
+    c = main.OpenAICompatClient("https://llm.test/v1", "k")
+    c.http = httpx.Client(transport=httpx.MockTransport(handler), headers={"Authorization": "Bearer k"})
+    assert c.complete({"model": "ok"}) == '{"a": 1}'
+    with pytest.raises(main.LLMError) as e:
+        c.complete({"model": "limited"})
+    assert e.value.status_code == 429
+    with pytest.raises(main.LLMError) as e:
+        c.complete({"model": "plain"})  # the retired GitHub Models endpoint answered "OK"
+    assert e.value.status_code == 502
+
+
+def test_fallback_chain_on_timeout_and_quota(client, monkeypatch):
+    class Flaky:
+        def __init__(self):
+            self.models = []
+
+        def complete(self, payload):
+            self.models.append(payload["model"])
+            if payload["model"] == main.MODEL_NAME:
+                raise main.LLMError(504, "timed out")
+            if payload["model"] == "quota-model":
+                raise main.LLMError(429, "daily quota")
+            return '{"template_suggestion": "minimal"}'
+
+    flaky = Flaky()
+    monkeypatch.setenv("LLM_API_KEY", "k")
+    monkeypatch.setattr(main, "FALLBACK_MODELS", ["quota-model", "fast-model"])
+    monkeypatch.setattr(main, "get_llm", lambda: flaky)
+    assert gen(client, "meetup").json()["template_suggestion"] == "minimal"
+    assert flaky.models == [main.MODEL_NAME, "quota-model", "fast-model"]
+
+
+def test_all_models_exhausted_returns_429(client, monkeypatch):
+    class Limited:
+        calls = 0
+
+        def complete(self, payload):
+            Limited.calls += 1
+            raise main.LLMError(429, "rate")
+
+    monkeypatch.setenv("LLM_API_KEY", "k")
+    monkeypatch.setattr(main, "FALLBACK_MODELS", ["b", "c"])
+    monkeypatch.setattr(main, "get_llm", lambda: Limited())
+    assert gen(client, "meetup").status_code == 429
+    assert Limited.calls == 3
+
+
+def test_non_retryable_error_does_not_fall_back(client, monkeypatch):
+    class BadRequest:
+        calls = 0
+
+        def complete(self, payload):
+            BadRequest.calls += 1
+            raise main.LLMError(400, "bad request")
+
+    monkeypatch.setenv("LLM_API_KEY", "k")
+    monkeypatch.setattr(main, "FALLBACK_MODELS", ["b"])
+    monkeypatch.setattr(main, "get_llm", lambda: BadRequest())
+    assert gen(client, "meetup").status_code == 502
+    assert BadRequest.calls == 1
+
+
+def test_parse_json_strict_variants():
+    assert main.parse_json_strict('{"a": 1}') == {"a": 1}
+    assert main.parse_json_strict('[{"a": 1}]') == {"a": 1}
+    assert main.parse_json_strict('Sure! {"a": 1} done') == {"a": 1}
+    with pytest.raises(ValueError):
+        main.parse_json_strict("[1, 2]")
+
+
+def test_invalid_model_json_gives_502(client, monkeypatch):
+    class Bad:
+        def complete(self, payload):
+            return "not json at all"
+
+    monkeypatch.setenv("LLM_API_KEY", "k")
+    monkeypatch.setattr(main, "get_llm", lambda: Bad())
+    assert gen(client, "x").status_code == 502

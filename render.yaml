@@ -10,9 +10,13 @@ services:
     healthCheckPath: /health
     autoDeployTrigger: checksPass
     envVars:
-      - key: GITHUB_TOKEN        # fine-grained PAT with Models: read-only (entered in Render, never committed)
+      - key: LLM_API_KEY          # Google AI Studio (Gemini) API key: set in the Render dashboard, never committed
         sync: false
-      - key: MODEL_NAME
-        value: openai/gpt-4o-mini
       - key: LLM_ENDPOINT
-        value: https://models.github.ai/inference
+        value: https://generativelanguage.googleapis.com/v1beta/openai
+      - key: MODEL_NAME
+        value: gemini-flash-lite-latest
+      - key: LLM_FALLBACK_MODELS      # tried in order on quota (429), timeout or overload; quotas are per model
+        value: gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-flash-latest,gemini-helium
+      - key: LLM_REASONING_EFFORT
+        value: low

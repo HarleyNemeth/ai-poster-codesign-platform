@@ -19,7 +19,7 @@ The LLM only returns structured JSON. The poster is rendered deterministically f
 |---|---|
 | Backend + static UI | FastAPI (`app/main.py`), served by uvicorn |
 | Frontend | Plain HTML/CSS/JS chat (`app/static/index.html`, `chat.js`) plus the poster renderer in an iframe (`poster.html`, `poster.js`, html2canvas) |
-| LLM | GitHub Models (free), `openai/gpt-4o-mini` |
+| LLM | Any OpenAI-compatible provider. Default is Google Gemini (free tier) with `gemini-flash-lite-latest`, and a fallback chain of other Gemini models (free quotas are per model). GitHub Models, used by the FYP, was retired by GitHub in July 2026. |
 | Hosting | Render free web service (`render.yaml`) |
 | CI/CD | GitHub Actions runs pytest. Render auto-deploys `main` only after the checks pass |
 
@@ -27,7 +27,7 @@ The LLM only returns structured JSON. The poster is rendered deterministically f
 ```powershell
 python -m venv .venv
 .venv\Scripts\pip install -r app/requirements.txt -r app/requirements-dev.txt
-copy .env.example .env        # then put your GitHub Models token in GITHUB_TOKEN
+copy .env.example .env        # then put your Gemini API key in LLM_API_KEY
 .venv\Scripts\python -m pytest -q
 cd app
 ..\.venv\Scripts\python -m uvicorn main:app --env-file ..\.env --reload
@@ -36,11 +36,11 @@ Then open http://localhost:8000.
 
 ## Deployment
 Every push to `main` runs the CI tests. When they pass, Render rebuilds and redeploys automatically (`autoDeployTrigger: checksPass`).
-The `GITHUB_TOKEN` secret is set in the Render dashboard and is never committed.
+The `LLM_API_KEY` secret is set in the Render dashboard and is never committed.
 
 ### Free-tier limits
 - **Cold starts:** Render free services sleep after about 15 minutes idle, so the first visit takes up to about a minute. The page shows a "waking up" message while this happens.
-- **AI quota:** GitHub Models' free tier is rate-limited (roughly 15 requests/minute and about 150/day for small models). When the limit is hit, users see a "please wait" message.
+- **AI quota:** the Gemini free tier is rate-limited and can be slow at busy times per minute and per day. When the limit is hit, users see a "please wait" message.
 
 ## Known limitations (to be addressed in Phase 2)
 - **Refine is not working yet:** layout, template and colour changes after the poster is generated (test cases TC-08, TC-09, TC-16 and TC-17) still don't apply. See `docs/LEGACY_AUDIT.md`.
